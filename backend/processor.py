@@ -4,11 +4,13 @@ import os
 import glob
 import asyncio
 import re
+import time
 from datetime import datetime
 from dotenv import load_dotenv
 import json
 import gc
 import sys
+from typing import List, Set
 
 # Load environment variables
 load_dotenv()
@@ -19,10 +21,73 @@ _ai_pool = None
 # Global In-Memory Cache for performance
 _inventory_cache = None
 _inventory_cache_mtime = 0
+_last_cloud_check = 0.0
+_CLOUD_CHECK_TTL_SECONDS = 300  # Re-check Supabase metadata at most every 5 minutes
 _inventory_lock = asyncio.Lock()
 
 # Import Supabase logic
 from supabase_db import save_inventory_to_db, get_inventory_from_db
+
+
+def _normalize_material_id(material) -> str | None:
+    """
+    Normalize a material ID to a clean string for comparison.
+    - Converts to string
+    - Strips whitespace
+    - Removes '.0' suffix from float representations (e.g., '7024611.0' -> '7024611')
+    - Returns None for empty, nan, None values
+    """
+    if material is None:
+        return None
+    s = str(material).strip()
+    if not s or s.lower() == "nan":
+        return None
+    # Remove trailing '.0' from float string representations
+    if s.endswith(".0"):
+        s = s[:-2]
+    return s
+
+
+def compute_new_materials(old_records: List[dict], new_records: List[dict]) -> List[str]:
+    """
+    Compare materials between old and new inventory records.
+    Returns list of material IDs that are in new_records but NOT in old_records.
+    """
+    if not old_records:
+        return []
+    
+    old_materials: Set[str] = set()
+    for record in old_records:
+        material = record.get("Material")
+        norm = _normalize_material_id(material)
+        if norm:
+            old_materials.add(norm)
+    
+    new_materials: List[str] = []
+    for record in new_records:
+        material = record.get("Material")
+        norm = _normalize_material_id(material)
+        if norm and norm not in old_materials:
+            new_materials.append(norm)
+    
+    return new_materials
+
+
+def _load_old_records() -> List[dict]:
+    """
+    Load and validate old inventory records from processed_inventory.json.
+    Returns empty list if file doesn't exist, is invalid, or records is not a list.
+    """
+    if not os.path.exists(PROCESSED_DATA_FILE):
+        return []
+    try:
+        with open(PROCESSED_DATA_FILE, "r", encoding="utf-8") as f:
+            old_data = json.load(f)
+        if isinstance(old_data, dict) and "records" in old_data and isinstance(old_data["records"], list):
+            return old_data["records"]
+    except Exception:
+        pass  # Treat as no previous inventory
+    return []
 
 def set_ai_pool(pool):
     """Set the AI pool instance for normalization"""
@@ -252,12 +317,22 @@ async def process_inventory_pdf(file_path):
 
         # Save in new format with metadata
         now = datetime.now().isoformat()
+        
+        # Compute new materials by comparing with previous inventory
+        new_records = df.to_dict('records')
+        old_records = _load_old_records()
+        new_materials = compute_new_materials(old_records, new_records)
+        
         inventory_payload = {
             "last_update": now,
-            "records": df.to_dict('records')
+            "records": new_records,
+            "new_materials": new_materials
         }
-        with open(PROCESSED_DATA_FILE, "w", encoding="utf-8") as f:
+        # Atomic write: write to temp file then replace
+        tmp_path = PROCESSED_DATA_FILE + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(inventory_payload, f, ensure_ascii=False, indent=4)
+        os.replace(tmp_path, PROCESSED_DATA_FILE)
         
         # Invalidate cache so it's reloaded on next call
         global _inventory_cache
@@ -300,16 +375,23 @@ async def get_latest_inventory():
     """
     Returns the most recent processed DataFrame with in-memory caching and request deduplication.
     """
-    global _inventory_cache, _inventory_cache_mtime
+    global _inventory_cache, _inventory_cache_mtime, _last_cloud_check
     
     async with _inventory_lock:
         local_pdfs = glob.glob(os.path.join(STORAGE_DIR, "*.pdf"))
         latest_pdf = max(local_pdfs, key=os.path.getmtime) if local_pdfs else None
+        now = time.monotonic()
+
+        # 0. FAST IN-MEMORY CACHE (0 ms) — avoid blocking every /chat call on Supabase
+        if _inventory_cache is not None and (now - _last_cloud_check) < _CLOUD_CHECK_TTL_SECONDS:
+            if not latest_pdf or _inventory_cache_mtime >= os.path.getmtime(latest_pdf):
+                return _inventory_cache
         
-        # 1. SUPABASE SYNC CHECK (Source of Truth)
+        # 1. SUPABASE SYNC CHECK (Source of Truth, throttled by _CLOUD_CHECK_TTL_SECONDS)
         # Check if Supabase has a newer version than our local JSON
         from supabase_db import get_metadata_db, get_inventory_from_db
         try:
+            _last_cloud_check = now
             metadata = await get_metadata_db()
             if metadata and metadata.get("last_update"):
                 cloud_mtime = datetime.fromisoformat(metadata["last_update"]).timestamp()
@@ -335,12 +417,20 @@ async def get_latest_inventory():
                     print("Sincronizando inventario desde Supabase DB...")
                     cloud_df = await get_inventory_from_db(columns="*")
                     if cloud_df is not None and not cloud_df.empty:
+                        new_records = cloud_df.to_dict('records')
+                        old_records = _load_old_records()
+                        new_materials = compute_new_materials(old_records, new_records)
+                        
                         inventory_payload = {
                             "last_update": metadata.get("last_update"),
-                            "records": cloud_df.to_dict('records')
+                            "records": new_records,
+                            "new_materials": new_materials
                         }
-                        with open(PROCESSED_DATA_FILE, "w", encoding="utf-8") as f:
+                        # Atomic write
+                        tmp_path = PROCESSED_DATA_FILE + ".tmp"
+                        with open(tmp_path, "w", encoding="utf-8") as f:
                             json.dump(inventory_payload, f, ensure_ascii=False, indent=4)
+                        os.replace(tmp_path, PROCESSED_DATA_FILE)
                         _inventory_cache = cloud_df
                         _inventory_cache_mtime = cloud_mtime
                         return _inventory_cache

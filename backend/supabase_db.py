@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import pandas as pd
 from datetime import datetime
 from supabase import create_client, Client
@@ -12,6 +13,8 @@ url = os.environ.get("SUPABASE_URL")
 key = os.environ.get("SUPABASE_KEY")
 
 supabase: Client = create_client(url, key) if url and key else None
+_supabase_down_until: float = 0.0
+_CIRCUIT_COOLDOWN_SECONDS: float = 300.0
 
 # Retry policy: exponential backoff 1s, 2s, 4s, max 3 attempts
 SUPABASE_RETRY = retry(
@@ -22,11 +25,19 @@ SUPABASE_RETRY = retry(
 )
 
 def _sb():
-    """Lazy getter — re-crea cliente si env vars cambiaron (útil en serverless)."""
+    """Lazy getter — re-crea cliente si env vars cambiaron y respeta circuit-breaker."""
     global supabase
+    if time.monotonic() < _supabase_down_until:
+        return None
     if supabase is None and url and key:
         supabase = create_client(url, key)
     return supabase
+
+def _trip_circuit(err: Exception):
+    """Trip circuit-breaker on connection/DNS failure to prevent 7s hangs per request."""
+    global _supabase_down_until
+    _supabase_down_until = time.monotonic() + _CIRCUIT_COOLDOWN_SECONDS
+    print(f"⚠ Supabase circuit-breaker activado ({_CIRCUIT_COOLDOWN_SECONDS:.0f}s): {err}")
 
 # --- DATABASE LOGIC ---
 
@@ -100,6 +111,7 @@ async def get_metadata_db():
             return response.data[0]
     except Exception as e:
         print(f"✗ Error obteniendo metadata: {e}")
+        _trip_circuit(e)
     return None
 
 @SUPABASE_RETRY
