@@ -5,7 +5,7 @@ import pandas as pd
 from datetime import datetime
 from supabase import create_client, Client
 from dotenv import load_dotenv
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type, retry_if_exception
 
 load_dotenv()
 
@@ -16,13 +16,28 @@ supabase: Client = create_client(url, key) if url and key else None
 _supabase_down_until: float = 0.0
 _CIRCUIT_COOLDOWN_SECONDS: float = 300.0
 
-# Retry policy: exponential backoff 1s, 2s, 4s, max 3 attempts
+
+class SupabaseUnavailableError(RuntimeError):
+    """Raised when Supabase is unconfigured or the circuit-breaker is open."""
+
+
+# Retry policy: exponential backoff 1s, 2s, 4s, max 3 attempts (never retry circuit-open errors)
 SUPABASE_RETRY = retry(
     wait=wait_exponential(multiplier=1, min=1, max=4),
     stop=stop_after_attempt(3),
-    retry=retry_if_exception_type(Exception),
+    retry=retry_if_exception(lambda exc: not isinstance(exc, SupabaseUnavailableError)),
     reraise=True
 )
+
+
+def _require_sb() -> Client:
+    """Return active Supabase client or raise SupabaseUnavailableError without tripping circuit."""
+    sb = _sb()
+    if sb is None:
+        if time.monotonic() < _supabase_down_until:
+            raise SupabaseUnavailableError("Supabase circuit-breaker activo.")
+        raise SupabaseUnavailableError("Supabase no está configurado (SUPABASE_URL/SUPABASE_KEY).")
+    return sb
 
 def _sb():
     """Lazy getter — re-crea cliente si env vars cambiaron y respeta circuit-breaker."""
@@ -115,30 +130,40 @@ async def get_metadata_db():
     return None
 
 @SUPABASE_RETRY
+async def _save_quotas_attempt(sb: Client, payload: dict):
+    sb.table('quotas').upsert(payload).execute()
+
+
 async def save_quotas_to_db(mapping: dict):
-    sb = _sb()
-    if sb is None: return
+    """Persist quota mapping to Supabase with retries; raises on failure."""
+    sb = _require_sb()
+    payload = {"id": 1, "data": mapping, "updated_at": datetime.now().isoformat()}
     try:
-        # We store the quota mapping as a single JSON object in a dedicated table 'quotas'
-        # with id=1 for simplicity (or we could store it as records per SKU)
-        # Let's use a simple key-value approach for the whole JSON for speed
-        payload = {"id": 1, "data": mapping, "updated_at": datetime.now().isoformat()}
-        sb.table('quotas').upsert(payload).execute()
+        await _save_quotas_attempt(sb, payload)
         print(f"✓ Mapeo de cuotas ({len(mapping)} equipos) guardado en Supabase.")
     except Exception as e:
         print(f"✗ Error guardando cuotas en Supabase: {e}")
+        _trip_circuit(e)
+        raise
+
 
 @SUPABASE_RETRY
+async def _get_quotas_attempt(sb: Client):
+    return sb.table('quotas').select("data").eq("id", 1).execute()
+
+
 async def get_quotas_from_db():
-    sb = _sb()
-    if sb is None: return None
+    """Fetch quota mapping from Supabase with retries; raises on failure."""
+    sb = _require_sb()
     try:
-        response = sb.table('quotas').select("data").eq("id", 1).execute()
+        response = await _get_quotas_attempt(sb)
         if response.data:
-            return response.data[0]["data"]
+            return response.data[0].get("data")
+        return None
     except Exception as e:
         print(f"✗ Error leyendo cuotas de Supabase: {e}")
-    return None
+        _trip_circuit(e)
+        raise
 
 # --- CUSTOM MAPPINGS PERSISTENCE (JSON) ---
 

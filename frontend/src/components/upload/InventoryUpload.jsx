@@ -23,7 +23,15 @@ const InventoryUpload = ({ file, setFile, handleFileUpload, uploadStatus }) => {
                         Procesar {file.name}
                     </button>
                 )}
-                {uploadStatus && <p style={{ marginTop: '15px', color: '#34D399', fontSize: '14px' }}>{uploadStatus}</p>}
+                {uploadStatus && (
+                    <p style={{
+                        marginTop: '15px',
+                        color: uploadStatus.toLowerCase().includes('error') || uploadStatus.toLowerCase().includes('denegado') ? '#F87171' : '#34D399',
+                        fontSize: '14px'
+                    }}>
+                        {uploadStatus}
+                    </p>
+                )}
             </div>
         </div>
     );

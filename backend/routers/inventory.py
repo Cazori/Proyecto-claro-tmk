@@ -2,6 +2,7 @@ import os
 import shutil
 import pandas as pd
 from datetime import datetime
+from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks
 from config import STORAGE_DIR
 from processor import process_inventory_pdf, rotate_inventories, get_latest_inventory
@@ -22,19 +23,23 @@ async def background_inventory_processing(file_path: str, filename: str):
 
 @router.post("/upload-inventory")
 async def upload_inventory(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    if not file.filename.endswith(".pdf"):
+    raw_name = (file.filename or "").strip()
+    if "\x00" in raw_name or "/" in raw_name or "\\" in raw_name or ".." in raw_name:
+        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
+    safe_name = Path(raw_name).name
+    if not safe_name or not safe_name.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF.")
-    
-    file_path = os.path.join(STORAGE_DIR, file.filename)
+
+    file_path = os.path.join(STORAGE_DIR, safe_name)
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
-    
+
     # Add to background tasks
-    background_tasks.add_task(background_inventory_processing, file_path, file.filename)
-    
+    background_tasks.add_task(background_inventory_processing, file_path, safe_name)
+
     return {
         "message": "Archivo recibido. Cleo está actualizando el inventario en segundo plano. Podrás ver los cambios en unos segundos.",
-        "filename": file.filename
+        "filename": safe_name
     }
 
 @router.get("/inventory-metadata")

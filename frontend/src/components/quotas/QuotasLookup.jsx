@@ -1,23 +1,54 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { chatService } from '../../services/api';
 
-const QuotasLookup = () => {
+const QuotasLookup = ({ onQuotasLoaded }) => {
     const [quotasMapping, setQuotasMapping] = useState({});
     const [query, setQuery] = useState('');
+    const [matchedMaterial, setMatchedMaterial] = useState('');
     const [result, setResult] = useState(null);
     const [searched, setSearched] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const onQuotasLoadedRef = useRef(onQuotasLoaded);
+    onQuotasLoadedRef.current = onQuotasLoaded;
 
-    useEffect(() => {
-        chatService.getQuotas().then(data => {
-            setQuotasMapping(data || {});
+    const fetchQuotas = useCallback(async () => {
+        setLoading(true);
+        setLoadError('');
+        try {
+            const data = await chatService.getQuotas();
+            const safeData = data || {};
+            setQuotasMapping(safeData);
+            if (onQuotasLoadedRef.current && Object.keys(safeData).length > 0) {
+                onQuotasLoadedRef.current(safeData);
+            }
+        } catch (err) {
+            setQuotasMapping({});
+            setLoadError(err.message || 'No se pudieron cargar las cuotas.');
+        } finally {
             setLoading(false);
-        }).catch(() => setLoading(false));
+        }
     }, []);
 
+    useEffect(() => {
+        fetchQuotas();
+    }, [fetchQuotas]);
+
     const handleSearch = () => {
-        const cleanId = String(query).replace(/[^\d]/g, '').trim();
-        const found = quotasMapping[cleanId] || quotasMapping[query.trim()];
+        const rawId = String(query || '').trim();
+        if (!rawId) return;
+
+        const cleanId = rawId.replace(/[^\d]/g, '');
+        const normalizedId = cleanId ? cleanId.replace(/^0+/, '') : '';
+        const rawNoZeros = rawId.replace(/^0+/, '');
+
+        const found =
+            quotasMapping[rawId] ||
+            (rawNoZeros ? quotasMapping[rawNoZeros] : undefined) ||
+            (cleanId ? quotasMapping[cleanId] : undefined) ||
+            (normalizedId ? quotasMapping[normalizedId] : undefined);
+
+        setMatchedMaterial(rawId);
         setResult(found || null);
         setSearched(true);
     };
@@ -38,9 +69,11 @@ const QuotasLookup = () => {
                 <p style={{ color: '#9CA3AF', fontSize: '14px' }}>
                     {loading
                         ? 'Cargando datos...'
-                        : totalEquipos > 0
-                            ? `${totalEquipos} equipos con cuotas disponibles`
-                            : '⚠️ Sin datos de cuotas en el servidor'}
+                        : loadError
+                            ? `⚠️ ${loadError}`
+                            : totalEquipos > 0
+                                ? `${totalEquipos} equipos con cuotas disponibles`
+                                : '⚠️ Sin datos de cuotas en el servidor'}
                 </p>
             </div>
 
@@ -110,7 +143,7 @@ const QuotasLookup = () => {
                             Material
                         </div>
                         <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#FCD34D', marginBottom: '20px', fontFamily: 'monospace' }}>
-                            {String(query).replace(/[^\d]/g, '') || query.trim()}
+                            {matchedMaterial || query.trim()}
                         </div>
 
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '12px' }}>
@@ -156,7 +189,7 @@ const QuotasLookup = () => {
                 )
             )}
 
-            {/* Empty state */}
+            {/* Empty or Error state */}
             {!searched && !loading && totalEquipos === 0 && (
                 <div style={{
                     background: '#111827',
@@ -167,11 +200,29 @@ const QuotasLookup = () => {
                 }}>
                     <div style={{ fontSize: '40px', marginBottom: '12px' }}>⚠️</div>
                     <div style={{ color: '#EF4444', fontWeight: '600', marginBottom: '8px' }}>
-                        Sin datos de cuotas en el servidor
+                        {loadError ? 'Error cargando cuotas desde el servidor' : 'Sin datos de cuotas en el servidor'}
                     </div>
-                    <div style={{ color: '#6B7280', fontSize: '13px', lineHeight: '1.6' }}>
-                        Ve a <strong style={{ color: '#A78BFA' }}>Memoria Maestra</strong> y sube el archivo <code>cuotas.xlsx</code> para activar esta función.
+                    <div style={{ color: '#6B7280', fontSize: '13px', lineHeight: '1.6', marginBottom: loadError ? '16px' : 0 }}>
+                        {loadError
+                            ? loadError
+                            : <>Ve a <strong style={{ color: '#A78BFA' }}>Enseñale a Cleo</strong> y sube el archivo <code>cuotas.xlsx</code> para activar esta función.</>}
                     </div>
+                    {loadError && (
+                        <button
+                            onClick={fetchQuotas}
+                            style={{
+                                background: 'linear-gradient(135deg, #F59E0B, #D97706)',
+                                border: 'none',
+                                borderRadius: '10px',
+                                padding: '10px 20px',
+                                color: 'white',
+                                fontWeight: '700',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Reintentar
+                        </button>
+                    )}
                 </div>
             )}
         </div>

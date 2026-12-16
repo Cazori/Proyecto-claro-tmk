@@ -1,8 +1,51 @@
 import os
 import re
 import json
+import tempfile
+import unicodedata
 from datetime import datetime
 from config import SPECS_DIR, NOISE_WORDS, SPECS_MAPPING_FILE
+
+
+def atomic_write_json(file_path: str, data, indent: int = 2) -> None:
+    """Atomically write JSON data to file_path via a temp file + os.replace."""
+    parent_dir = os.path.dirname(os.path.abspath(file_path))
+    os.makedirs(parent_dir, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=parent_dir,
+            prefix=os.path.basename(file_path) + ".",
+            suffix=".tmp",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = tmp_file.name
+            json.dump(data, tmp_file, ensure_ascii=False, indent=indent)
+            tmp_file.flush()
+        os.replace(tmp_path, file_path)
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
+
+
+def load_nonempty_json_dict(file_path: str) -> dict | None:
+    """Return parsed JSON dict if file exists, is valid JSON, and is non-empty."""
+    if not os.path.exists(file_path):
+        return None
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and len(data) > 0:
+            return data
+    except Exception:
+        return None
+    return None
 
 # In-request cache for spec resolution to avoid redundant calls
 _spec_match_cache = {}
@@ -21,8 +64,14 @@ def log_debug(msg):
         pass
 
 def normalize_str(s):
-    """Basic string normalization for comparisons"""
-    return str(s).lower().strip() if s else ""
+    """Normalize string for comparisons by stripping accents/diacritics, lowercasing, and trimming."""
+    if s is None or s != s:
+        return ""
+    text = str(s).strip()
+    if not text:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).lower()
 
 def check_variant_mismatch(p_name, f_name):
     """Smart check to prevent matching between different variants (e.g. Pro vs Ultra)"""

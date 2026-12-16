@@ -9,7 +9,6 @@ import InventoryUpload from './components/upload/InventoryUpload';
 import FichasGrid from './components/fichas/FichasGrid';
 import ExpertKnowledge from './components/expert/ExpertKnowledge';
 import QuotasLookup from './components/quotas/QuotasLookup';
-import SalesLookup from './components/sales/SalesLookup';
 import ImageModal from './components/common/ImageModal';
 
 // Services
@@ -37,6 +36,7 @@ const ChatApp = () => {
   const [specsList, setSpecsList] = useState([]);
   const [specsMapping, setSpecsMapping] = useState({});
   const [quotasMapping, setQuotasMapping] = useState({});
+  const [adminToken, setAdminToken] = useState(() => chatService.getAdminToken());
   const [fichasSearch, setFichasSearch] = useState('');
   const [selectedImage, setSelectedImage] = useState(null);
   const [isBotLoading, setIsBotLoading] = useState(false);
@@ -109,18 +109,51 @@ const ChatApp = () => {
     }
   };
 
+  const verifyAndStoreAdminToken = async (token) => {
+    const trimmed = String(token || '').trim();
+    if (!trimmed) {
+      throw new Error('Ingresa un token de administrador.');
+    }
+    await chatService.verifyAdminToken(trimmed);
+    chatService.setAdminToken(trimmed);
+    setAdminToken(trimmed);
+    return trimmed;
+  };
+
+  const clearAdminSession = () => {
+    chatService.clearAdminToken();
+    setAdminToken('');
+  };
+
+  const retryQuotasIfEmpty = async (currentQuotas = quotasMapping) => {
+    if (currentQuotas && Object.keys(currentQuotas).length > 0) return currentQuotas;
+    try {
+      const quotasData = await chatService.getQuotas();
+      if (quotasData && Object.keys(quotasData).length > 0) {
+        setQuotasMapping(quotasData);
+        return quotasData;
+      }
+    } catch (e) {
+      console.error("Quotas retry failed", e);
+    }
+    return {};
+  };
+
   const refreshData = async () => {
     try {
-      const [knowledgeData, specsData, mappingData, quotasData] = await Promise.all([
+      const [knowledgeRes, specsRes, mappingRes, quotasRes] = await Promise.allSettled([
         chatService.getKnowledge(),
         chatService.getSpecsList(),
         chatService.getSpecsMapping(),
         chatService.getQuotas()
       ]);
-      setKnowledge(knowledgeData);
-      setSpecsList(specsData);
-      setSpecsMapping(mappingData);
-      setQuotasMapping(quotasData);
+
+      if (knowledgeRes.status === 'fulfilled') setKnowledge(knowledgeRes.value);
+      if (specsRes.status === 'fulfilled') setSpecsList(specsRes.value);
+      if (mappingRes.status === 'fulfilled') setSpecsMapping(mappingRes.value);
+      if (quotasRes.status === 'fulfilled' && quotasRes.value) {
+        setQuotasMapping(quotasRes.value);
+      }
 
       // Force cache-busting for images by incrementing session version
       const currentV = parseInt(sessionStorage.getItem('cleo_mapping_v') || '1');
@@ -184,7 +217,10 @@ const ChatApp = () => {
     }]);
 
     try {
-      const data = await chatService.sendMessage(input);
+      const [data] = await Promise.all([
+        chatService.sendMessage(input),
+        retryQuotasIfEmpty()
+      ]);
       setMessages(prev => prev.map(msg =>
         msg.id === loadingId
           ? { ...msg, text: data.response, loading: false }
@@ -206,25 +242,21 @@ const ChatApp = () => {
     setUploadStatus('Subiendo y procesando con IA... (Esto puede tardar unos segundos)');
 
     try {
-      const response = await chatService.uploadInventory(file);
-      if (response.ok) {
-        setUploadStatus('¡Inventario procesado con éxito! Cleo ya tiene los datos actualizados.');
-        setFile(null);
-        // Refresh metadata and stats to show the new date
-        const inventoryMeta = await chatService.getInventoryMetadata();
-        if (inventoryMeta && inventoryMeta.last_update) {
-          const date = new Date(inventoryMeta.last_update);
-          const day = date.getDate();
-          const month = date.toLocaleString('es-ES', { month: 'long' });
-          const dynamicText = `Hola. Soy Cleo. Tu sistema de inventario está en línea, inventario actualizado al día ${day} de ${month}.`;
-          setMessages(prev => prev.map(m => m.id === 1 ? { ...m, text: dynamicText } : m));
-        }
-        fetchStats();
-      } else {
-        setUploadStatus('Error en la carga. Asegúrate de que es un PDF válido.');
+      const data = await chatService.uploadInventory(file);
+      setUploadStatus(data.message || '¡Inventario procesado con éxito! Cleo ya tiene los datos actualizados.');
+      setFile(null);
+      // Refresh metadata and data to show the new date
+      const inventoryMeta = await chatService.getInventoryMetadata().catch(() => null);
+      if (inventoryMeta && inventoryMeta.last_update) {
+        const date = new Date(inventoryMeta.last_update);
+        const day = date.getDate();
+        const month = date.toLocaleString('es-ES', { month: 'long' });
+        const dynamicText = `Hola. Soy Cleo. Tu sistema de inventario está en línea, inventario actualizado al día ${day} de ${month}.`;
+        setMessages(prev => prev.map(m => m.id === 1 ? { ...m, text: dynamicText } : m));
       }
+      await refreshData();
     } catch (error) {
-      setUploadStatus('Error de conexión o tiempo excedido.');
+      setUploadStatus(error.message || 'Error de conexión o tiempo excedido.');
     }
   };
 
@@ -242,23 +274,13 @@ const ChatApp = () => {
       setSpecUploadStatus(data.message);
       setSpecFile(null);
       setSpecName(''); // Clear name
-      const knowledgeData = await chatService.getKnowledge();
-      setKnowledge(knowledgeData);
-
-      // Refresh specs list to show the new file
-      const specsData = await chatService.getSpecsList();
-      setSpecsList(specsData);
+      await refreshData();
     } catch (error) {
-      setSpecUploadStatus('Error de conexión.');
+      if (error.status === 401 || error.status === 403) {
+        clearAdminSession();
+      }
+      setSpecUploadStatus(error.message || 'Error de conexión.');
     }
-  };
-
-  const fetchStats = () => {
-    setDashboardStats({
-      lastUpdate: new Date().toLocaleTimeString(),
-      totalItems: 182,
-      criticalStock: 12
-    });
   };
 
   const handleViewSpec = (materialId, modelName) => {
@@ -364,11 +386,13 @@ const ChatApp = () => {
           )}
 
           {activeTab === 'quotas' && (
-            <QuotasLookup />
-          )}
-
-          {activeTab === 'sales' && (
-            <SalesLookup />
+            <QuotasLookup
+              onQuotasLoaded={(data) => {
+                if (data && Object.keys(data).length > 0) {
+                  setQuotasMapping(data);
+                }
+              }}
+            />
           )}
 
           {activeTab === 'expert' && (
@@ -382,6 +406,9 @@ const ChatApp = () => {
               knowledge={knowledge}
               specsList={specsList}
               refreshData={refreshData}
+              adminToken={adminToken}
+              onVerifyAdminToken={verifyAndStoreAdminToken}
+              onClearAdminToken={clearAdminSession}
             />
           )}
         </div>

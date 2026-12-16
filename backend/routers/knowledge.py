@@ -1,10 +1,12 @@
 import os
 import json
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from auth import require_admin
 from config import KNOWLEDGE_FILE
 from processor import get_latest_inventory
 from supabase_db import save_knowledge_to_db, get_knowledge_from_db
+from utils import atomic_write_json
 
 router = APIRouter()
 
@@ -24,7 +26,7 @@ async def get_knowledge():
     except:
         return []
 
-@router.post("/update-knowledge")
+@router.post("/update-knowledge", dependencies=[Depends(require_admin)])
 async def update_knowledge(entry: dict):
     try:
         with open(KNOWLEDGE_FILE, "r", encoding="utf-8") as f:
@@ -41,8 +43,7 @@ async def update_knowledge(entry: dict):
         if not found:
             data.append(entry)
             
-        with open(KNOWLEDGE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, ensure_ascii=False)
+        atomic_write_json(KNOWLEDGE_FILE, data, indent=4)
             
         # Sync to Supabase
         await save_knowledge_to_db(data)
@@ -51,7 +52,7 @@ async def update_knowledge(entry: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.post("/apply-auto-tips")
+@router.post("/apply-auto-tips", dependencies=[Depends(require_admin)])
 async def apply_auto_tips(data: dict):
     category = data.get("category")
     tip = data.get("tip")
@@ -83,8 +84,7 @@ async def apply_auto_tips(data: dict):
                 })
                 applied_count += 1
         
-        with open(KNOWLEDGE_FILE, "w", encoding="utf-8") as f:
-            json.dump(expert_data, f, indent=4, ensure_ascii=False)
+        atomic_write_json(KNOWLEDGE_FILE, expert_data, indent=4)
             
         # Sync to Supabase
         await save_knowledge_to_db(expert_data)

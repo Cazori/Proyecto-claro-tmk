@@ -52,16 +52,20 @@ const MessageBubble = React.forwardRef(({ msg, specsList = [], specsMapping = {}
                                                     hasSpec: checkHasSpec(product.Material, product.Subproducto),
                                                     quotas: (() => {
                                                         const rawId = String(product.Material || '').trim();
+                                                        if (!rawId) return null;
+
                                                         const cleanId = rawId.replace(/[^\d]/g, '');
-                                                        const normalizedId = cleanId.replace(/^0+/, ''); // Strip leading zeros
+                                                        const normalizedId = cleanId ? cleanId.replace(/^0+/, '') : '';
+                                                        const rawNoZeros = rawId.replace(/^0+/, '');
 
-                                                        if (!cleanId) return null;
-
-                                                        // Priority lookup: Exact -> Cleaned -> Normalized (No leading zeros)
-                                                        const result = quotasMapping[rawId] ||
-                                                            quotasMapping[cleanId] ||
-                                                            quotasMapping[normalizedId];
-                                                        return result;
+                                                        // Priority lookup: Exact (including alphanumeric SKUs) -> Raw without leading zeros -> Digits -> Normalized digits
+                                                        return (
+                                                            quotasMapping[rawId] ||
+                                                            (rawNoZeros ? quotasMapping[rawNoZeros] : undefined) ||
+                                                            (cleanId ? quotasMapping[cleanId] : undefined) ||
+                                                            (normalizedId ? quotasMapping[normalizedId] : undefined) ||
+                                                            null
+                                                        );
                                                     })()
                                                 }}
                                                 specsMapping={specsMapping}

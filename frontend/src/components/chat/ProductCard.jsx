@@ -1,5 +1,6 @@
 import React from 'react';
 import { chatService } from '../../services/api';
+import '../../index.css'; // Ensure product-new-badge styles are loaded
 
 // ── Accessory detection ──────────────────────────────────────────
 const ACCESSORY_PATTERNS = [
@@ -82,7 +83,7 @@ const CategoryIcon = ({ subproducto = '' }) => {
 };
 
 const ProductCard = ({ product, specsMapping = {}, onViewSpec }) => {
-    let { Material, Subproducto, CantDisponible, "Precio Cuotas": Precio, hasImage, quotas, tip, Marca } = product;
+    let { Material, Subproducto, CantDisponible, "Precio Cuotas": Precio, hasImage, quotas, tip, Marca, nuevo } = product;
     const [showQuotas, setShowQuotas] = React.useState(false);
     const [showTip, setShowTip] = React.useState(false);
     const [titleExpanded, setTitleExpanded] = React.useState(false);
@@ -99,6 +100,9 @@ const ProductCard = ({ product, specsMapping = {}, onViewSpec }) => {
       () => hasAccessories ? cleanTitle(localizedTitle, accessories) : localizedTitle,
       [localizedTitle, accessories, hasAccessories]
     );
+
+    // Check if product is new (from "Nuevo" column in markdown table)
+    const isNew = nuevo && nuevo.includes('🆕');
 
     const isOutOfStock = CantDisponible === 0;
     const isCriticalStock = CantDisponible >= 1 && CantDisponible <= 3;

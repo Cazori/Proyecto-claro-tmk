@@ -53,7 +53,7 @@ def get_ai_pool():
 
 # Shared Nomenclature & Constants
 SYNONYMS = {
-    "port": "portatil", "portatil": "prt", "portatiles": "prt", "laptop": "prt", "laptops": "prt",
+    "port": "prt", "portatil": "prt", "portatiles": "prt", "laptop": "prt", "laptops": "prt",
     "hp": "hewp", "hewlett": "hewp", "packard": "hewp", "ng": "negro", "ngr": "negro",
     "bl": "blanco", "blnc": "blanco", "cel": "celular", "celulares": "celular",
     "tel": "telefono", "telefonos": "celular", "aud": "aud", "audifono": "aud", "audifonos": "aud",

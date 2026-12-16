@@ -1,12 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { chatService } from '../../services/api';
 import ImageManager from '../specs/ImageManager';
 import PostventaFollowUp from './PostventaFollowUp';
 
-const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleSpecUpload, specUploadStatus, knowledge, specsList, refreshData }) => {
-    const [unlocked, setUnlocked] = useState(false);
+const ExpertKnowledge = ({
+    specFile,
+    setSpecFile,
+    specName,
+    setSpecName,
+    handleSpecUpload,
+    specUploadStatus,
+    knowledge,
+    specsList,
+    refreshData,
+    adminToken,
+    onVerifyAdminToken,
+    onClearAdminToken
+}) => {
+    const [unlocked, setUnlocked] = useState(() => Boolean(adminToken));
     const [passwordInput, setPasswordInput] = useState('');
-    const [passwordError, setPasswordError] = useState(false);
+    const [passwordError, setPasswordError] = useState('');
+    const [verifyingAuth, setVerifyingAuth] = useState(false);
 
     const [quotasFile, setQuotasFile] = useState(null);
     const [quotasStatus, setQuotasStatus] = useState('');
@@ -24,13 +38,42 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
     const [selectedImageFile, setSelectedImageFile] = useState('');
     const [linkStatus, setLinkStatus] = useState('');
 
-    const handleUnlock = () => {
-        if (passwordInput === 'TEC123') {
+    useEffect(() => {
+        setUnlocked(Boolean(adminToken));
+    }, [adminToken]);
+
+    useEffect(() => {
+        if (!adminToken) return;
+        let cancelled = false;
+        chatService.verifyAdminToken(adminToken).catch((err) => {
+            if (!cancelled && (err.status === 401 || err.status === 403)) {
+                if (onClearAdminToken) onClearAdminToken();
+                setUnlocked(false);
+                setPasswordError('Tu sesión de administrador expiró o es inválida.');
+            }
+        });
+        return () => { cancelled = true; };
+    }, [adminToken, onClearAdminToken]);
+
+    const handleUnlock = async () => {
+        if (!passwordInput.trim() || verifyingAuth) return;
+        setVerifyingAuth(true);
+        setPasswordError('');
+        try {
+            if (onVerifyAdminToken) {
+                await onVerifyAdminToken(passwordInput);
+            } else {
+                await chatService.verifyAdminToken(passwordInput);
+                chatService.setAdminToken(passwordInput);
+            }
             setUnlocked(true);
-            setPasswordError(false);
-        } else {
-            setPasswordError(true);
             setPasswordInput('');
+        } catch (err) {
+            setUnlocked(false);
+            setPasswordError(err.message || 'Token de administrador inválido.');
+            setPasswordInput('');
+        } finally {
+            setVerifyingAuth(false);
         }
     };
 
@@ -74,7 +117,10 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
             setSaveStatus('✓ Tip guardado correctamente.');
             if (refreshData) await refreshData();
         } catch (e) {
-            setSaveStatus('Error al guardar el tip.');
+            if ((e.status === 401 || e.status === 403) && onClearAdminToken) {
+                onClearAdminToken();
+            }
+            setSaveStatus(e.message || 'Error al guardar el tip.');
         }
     };
 
@@ -102,8 +148,12 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
             const result = await chatService.uploadQuotas(quotasFile);
             setQuotasStatus(result.message || 'Proceso completado.');
             setQuotasFile(null);
+            if (refreshData) await refreshData();
         } catch (e) {
-            setQuotasStatus('Error al subir el archivo.');
+            if ((e.status === 401 || e.status === 403) && onClearAdminToken) {
+                onClearAdminToken();
+            }
+            setQuotasStatus(e.message || 'Error al subir el archivo.');
         } finally {
             setQuotasLoading(false);
         }
@@ -121,7 +171,10 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
                 setLinkStatus('Error al vincular.');
             }
         } catch (e) {
-            setLinkStatus('Error de conexión.');
+            if ((e.status === 401 || e.status === 403) && onClearAdminToken) {
+                onClearAdminToken();
+            }
+            setLinkStatus(e.message || 'Error de conexión.');
         }
     };
 
@@ -154,14 +207,14 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
                         </h2>
                         <p style={{ fontSize: '14px', color: '#9CA3AF', marginBottom: '28px', lineHeight: '1.6' }}>
                             ⚠️ Esta es una interfaz exclusiva para <strong style={{ color: '#FCD34D' }}>desarrolladores</strong>.<br />
-                            Ingresa la contraseña de acceso para continuar.
+                            Ingresa el token de administrador para continuar.
                         </p>
 
                         <input
                             type="password"
-                            placeholder="Contraseña de desarrollador"
+                            placeholder="Token de administrador"
                             value={passwordInput}
-                            onChange={(e) => { setPasswordInput(e.target.value); setPasswordError(false); }}
+                            onChange={(e) => { setPasswordInput(e.target.value); setPasswordError(''); }}
                             onKeyDown={(e) => e.key === 'Enter' && handleUnlock()}
                             style={{
                                 width: '100%',
@@ -180,28 +233,29 @@ const ExpertKnowledge = ({ specFile, setSpecFile, specName, setSpecName, handleS
 
                         {passwordError && (
                             <p style={{ color: '#EF4444', fontSize: '13px', marginBottom: '12px' }}>
-                                ❌ Contraseña incorrecta. Inténtalo nuevamente.
+                                ❌ {passwordError}
                             </p>
                         )}
 
                         <button
                             onClick={handleUnlock}
+                            disabled={verifyingAuth || !passwordInput.trim()}
                             style={{
                                 width: '100%',
-                                background: 'linear-gradient(135deg, #7C3AED, #5B21B6)',
+                                background: verifyingAuth || !passwordInput.trim() ? '#374151' : 'linear-gradient(135deg, #7C3AED, #5B21B6)',
                                 border: 'none',
                                 padding: '12px',
                                 borderRadius: '10px',
                                 color: 'white',
                                 fontWeight: '700',
                                 fontSize: '15px',
-                                cursor: 'pointer',
+                                cursor: verifyingAuth || !passwordInput.trim() ? 'not-allowed' : 'pointer',
                                 transition: 'opacity 0.2s'
                             }}
                             onMouseEnter={e => e.target.style.opacity = '0.85'}
                             onMouseLeave={e => e.target.style.opacity = '1'}
                         >
-                            Acceder
+                            {verifyingAuth ? 'Verificando...' : 'Acceder'}
                         </button>
                     </div>
                 </div>

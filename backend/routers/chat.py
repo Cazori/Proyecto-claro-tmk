@@ -1,12 +1,30 @@
 import re
 import pandas as pd
+import json
+import os
 from fastapi import APIRouter, HTTPException
-from config import SYNONYMS
-from utils import log_debug
+from config import SYNONYMS, STORAGE_DIR
+from utils import log_debug, normalize_str
 from services.ai_service import ai_service
 from services.inventory_service import inventory_service
 
 router = APIRouter()
+
+PROCESSED_DATA_FILE = os.path.join(STORAGE_DIR, "processed_inventory.json")
+
+
+def _load_new_materials() -> set:
+    """Load new_materials set from processed_inventory.json."""
+    if not os.path.exists(PROCESSED_DATA_FILE):
+        return set()
+    try:
+        with open(PROCESSED_DATA_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and "new_materials" in data:
+            return set(data["new_materials"])
+    except Exception:
+        pass
+    return set()
 
 @router.get("/api/pool-stats")
 async def get_pool_stats():
@@ -27,6 +45,65 @@ async def generate_tip(data: dict):
     tip = await ai_service.generate_sales_tip(model_name, specs)
     return {"tip": tip}
 
+def _singularize_keyword(k: str) -> str:
+    """Strip Spanish/English plural suffixes (-es / -s) without mangling stems."""
+    if k in SYNONYMS or len(k) < 4:
+        return k
+    if k.endswith("es") and len(k) >= 5:
+        stem_es = k[:-2]
+        if stem_es in SYNONYMS or k.endswith(
+            ("ores", "iles", "ales", "ares", "ones", "ades", "udes", "ches", "shes")
+        ):
+            return stem_es
+        return k[:-1]
+    if k.endswith("s") and not k.endswith(("ss", "us", "is")):
+        return k[:-1]
+    return k
+
+
+def extract_search_keywords(query: str) -> list[str]:
+    """Normalize a user query and extract inventory search keywords for the fast path."""
+    query_clean = normalize_str(query)
+    for unit in (" pulgadas", " pulgada", " pulgs", "pulgadas", "pulgada", "pulgs"):
+        query_clean = query_clean.replace(unit, '"')
+    query_clean = query_clean.replace("ram", "g").replace("gb", "g")
+
+    # Separar letras y números pegados (ej: tv55 -> tv 55)
+    query_clean = re.sub(r'(\b[a-zA-Z]+)(\d+)\b', r'\1 \2', query_clean)
+
+    raw_keywords = query_clean.split()
+    stop_words = {"de", "con", "el", "la", "los", "las", "un", "una", "en", "para", "por"}
+
+    valid_keywords = []
+    for raw_k in raw_keywords:
+        k = raw_k.strip("?!,;:")
+        if not k or k in stop_words or k == '"':
+            continue
+        if k in ("televisor", "televisores", "television", "televisiones"):
+            valid_keywords.append("tv")
+            continue
+        if k in ("tablet", "tablets", "tableta", "tabletas"):
+            valid_keywords.append("tab")
+            continue
+        if k in ("patineta", "patinetas", "scooter", "scooters"):
+            valid_keywords.append("ptn")
+            continue
+
+        k_norm = _singularize_keyword(k)
+        # Apply mapping (laptop->prt, hp->hewp)
+        k_norm = SYNONYMS.get(k_norm, SYNONYMS.get(k, k_norm))
+
+        if len(k_norm) >= 2 or k_norm.isdigit() or '"' in k_norm or k_norm in ("tv", "sw", "bt", "tab", "ptn"):
+            valid_keywords.append(k_norm)
+
+    if "tv" in valid_keywords:
+        for i, k in enumerate(valid_keywords):
+            if k.isdigit() and '"' not in k:
+                valid_keywords[i] = k + '"'
+
+    return valid_keywords
+
+
 @router.get("/chat")
 async def chat(query: str):
     df = await inventory_service.get_latest_inventory_df()
@@ -34,44 +111,8 @@ async def chat(query: str):
         return {"response": "Sube un inventario PDF para comenzar."}
 
     log_debug(f"QUERY RECIBIDA (Original): {query}")
-        
-    # Basic cleaning and keyword extraction for fast path
-    query_clean = query.lower().replace(" pulgadas", "\"").replace(" pulgada", "\"").replace(" pulgs", "\"")
-    query_clean = query_clean.replace("pulgadas", "\"").replace("pulgada", "\"").replace("pulgs", "\"")
-    query_clean = query_clean.replace("ram", "g").replace("gb", "g")
-    
-    # Separar letras y números pegados (ej: tv55 -> tv 55)
-    query_clean = re.sub(r'(\b[a-zA-Z]+)(\d+)\b', r'\1 \2', query_clean)
-    
-    raw_keywords = query_clean.split()
-    stop_words = ["de", "con", "el", "la", "los", "las", "un", "una", "en", "para", "por"]
-    
-    valid_keywords = []
-    for k in raw_keywords:
-        if k in stop_words or k == "\"": continue
-        if k in ["televisor", "televisores", "television", "televisiones"]: 
-            valid_keywords.append("tv")
-            continue
-        if k in ["tablet", "tablets", "tableta", "tabletas"]: 
-            valid_keywords.append("tab")
-            continue
-        if k in ["patineta", "patinetas", "scooter", "scooters"]: 
-            valid_keywords.append("ptn")
-            continue
-            
-        # Generic plural removal
-        k_norm = k.rstrip('s') if k.endswith('s') and len(k) >= 3 else k
-        # Apply mapping (laptop->prt, hp->hewp)
-        k_norm = SYNONYMS.get(k_norm, SYNONYMS.get(k, k_norm))
-        
-        if len(k_norm) >= 2 or k_norm.isdigit() or '"' in k_norm or k_norm in ["tv", "sw", "bt", "tab", "ptn"]:
-            valid_keywords.append(k_norm)
-    
-    if "tv" in valid_keywords:
-        for i, k in enumerate(valid_keywords):
-            if k.isdigit() and '\"' not in k:
-                valid_keywords[i] = k + '\"'
-    
+
+    valid_keywords = extract_search_keywords(query)
     log_debug(f"Keywords procesadas: {valid_keywords}")
     
     results = pd.DataFrame()
@@ -102,7 +143,8 @@ async def chat(query: str):
     # 3. Render final response deterministically (no LLM for the result table).
     #    Exact, predictable, cannot hallucinate prices or break the 1-to-1 rule.
     try:
-        response_text = inventory_service.render_inventory_markdown(results)
+        new_materials = _load_new_materials()
+        response_text = await inventory_service.render_inventory_markdown(results, new_materials)
         return {"response": response_text}
     except Exception as e:
         print(f"Error Cleo: {e}")

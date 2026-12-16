@@ -71,7 +71,7 @@ const ImageManager = ({ specsList, refreshData }) => {
                 setStatusMessage('Error al vincular.');
             }
         } catch (error) {
-            setStatusMessage('Error de conexión.');
+            setStatusMessage(error.message || 'Error de conexión.');
         }
     };
 

@@ -1,5 +1,5 @@
 import uvicorn
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from datetime import datetime
@@ -7,17 +7,20 @@ import asyncio
 import os
 import traceback
 
+from auth import require_admin
 # Import modular routers
 from routers import inventory, chat, specs, quotas, knowledge
 
 app = FastAPI(title="Cleo Inventory AI API", version="1.9.4")
 
-# ─── CORS: Restringir a Vercel en producción ───
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+# ─── CORS: Wildcard sin credentials por defecto, o orígenes explícitos vía env ───
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*")
+ALLOWED_ORIGINS = [origin.strip() for origin in _raw_origins.split(",") if origin.strip()]
+_allow_wildcard = "*" in ALLOWED_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_origins=["*"] if _allow_wildcard else ALLOWED_ORIGINS,
+    allow_credentials=not _allow_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -77,12 +80,14 @@ async def startup_event():
         # No levantamos excepción — la app puede funcionar con cache local
     
     # 3. Cloud Sync (existente)
-    from config import STORAGE_DIR, SPECS_MAPPING_FILE, KNOWLEDGE_FILE
+    from config import STORAGE_DIR, SPECS_MAPPING_FILE, KNOWLEDGE_FILE, QUOTA_MAPPING_FILE
     import json
+    from utils import atomic_write_json
     from supabase_db import (
         get_specs_mapping_from_db, 
         get_knowledge_from_db, 
         get_inventory_from_db,
+        get_quotas_from_db,
         download_latest_inventory_pdf_from_supabase
     )
     
@@ -91,8 +96,7 @@ async def startup_event():
         print("Syncing specs_mapping from Cloud...")
         mapping = await get_specs_mapping_from_db()
         if mapping:
-            with open(SPECS_MAPPING_FILE, "w", encoding="utf-8") as f:
-                json.dump(mapping, f, indent=4, ensure_ascii=False)
+            atomic_write_json(SPECS_MAPPING_FILE, mapping, indent=4)
             print(f"Synced {len(mapping)} image mappings from Supabase.")
         else:
             print("Cloud mapping empty. Keeping local if exists.")
@@ -104,8 +108,7 @@ async def startup_event():
         print("Syncing expert_knowledge from Cloud...")
         knowledge = await get_knowledge_from_db()
         if knowledge:
-            with open(KNOWLEDGE_FILE, "w", encoding="utf-8") as f:
-                json.dump(knowledge, f, indent=4, ensure_ascii=False)
+            atomic_write_json(KNOWLEDGE_FILE, knowledge, indent=4)
             print(f"Synced {len(knowledge)} expert knowledge items from Supabase.")
         else:
             print("Cloud knowledge empty. Keeping local if exists.")
@@ -143,14 +146,25 @@ async def startup_event():
                     "last_update": cloud_meta.get("last_update") if cloud_meta else datetime.now().isoformat(),
                     "records": df.to_dict('records')
                 }
-                with open(inv_file, "w", encoding="utf-8") as f:
-                    json.dump(inventory_payload, f, ensure_ascii=False, indent=4)
+                atomic_write_json(inv_file, inventory_payload, indent=4)
                 print(f"Restored {len(df)} items from DB.")
             else:
                 print("No DB inventory found. Attempting PDF download...")
                 await download_latest_inventory_pdf_from_supabase(STORAGE_DIR)
     except Exception as e:
         print(f"Error syncing inventory: {e}")
+
+    # 3d. Sync Quotas
+    try:
+        print("Syncing quota_mapping from Cloud...")
+        quotas_mapping = await get_quotas_from_db()
+        if isinstance(quotas_mapping, dict) and len(quotas_mapping) > 0:
+            atomic_write_json(QUOTA_MAPPING_FILE, quotas_mapping, indent=2)
+            print(f"Synced {len(quotas_mapping)} quota mappings from Supabase.")
+        else:
+            print("Cloud quotas empty. Keeping local if exists.")
+    except Exception as e:
+        print(f"Error syncing quotas: {e}")
     
     print("✅ Cleo AI Startup Complete — All systems go.")
 
@@ -158,6 +172,12 @@ async def startup_event():
 @app.get("/")
 async def root():
     return {"status": "Cleo AI Online", "version": "1.9.4", "timestamp": datetime.now()}
+
+
+@app.get("/admin/verify", dependencies=[Depends(require_admin)])
+async def verify_admin():
+    """Validate admin credentials without mutating state."""
+    return {"authenticated": True}
 
 @app.get("/health")
 async def health():
