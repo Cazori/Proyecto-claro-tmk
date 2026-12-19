@@ -66,7 +66,10 @@ SYNONYMS = {
     "honor": "honr", "honr": "honr", "motorola": "moto", "moto": "moto",
     "hisense": "hssn", "hssn": "hssn", "panasonic": "pnsc", "pnsc": "pnsc",
     "aiwa": "aiwa", "segway": "sgwy", "sgwy": "sgwy", "acer": "acer",
-    "oppo": "oppo", "sony": "sony", "tcl": "tcl", "asus": "asus", "kally": "klly"
+    "oppo": "oppo", "sony": "sony", "tcl": "tcl", "asus": "asus",
+    "kalley": "klly", "kally": "klly", "klly": "klly",
+    "minca": "minc", "minc": "minc",
+    "argom": "argm", "argm": "argm",
 }
 
 NOISE_WORDS = {"ngr", "grs", "slv", "negro", "gris", "silver", "pulg", "pulgadas", "inches", "smart"}

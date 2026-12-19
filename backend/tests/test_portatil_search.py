@@ -246,7 +246,68 @@ def test_laptop_queries_return_all_16_laptops_and_exclude_sprt(query):
 
     assert len(results) == 16
     assert "7024306" in matched_ids
-    assert "7023609" not in matched_ids  # TV with +SPRT
+    assert "7023609" not in matched_ids
+
+
+@pytest.mark.parametrize(
+    "query,expected_material",
+    [
+        ("kalley", "7024786"),
+        ("tv kalley", "7024786"),
+        ("tv 50 kalley", "7024786"),
+        ("minca", "7024294"),
+        ("argom", "7024429"),
+        ("aiwa", "7023987"),
+    ],
+)
+def test_abbreviated_brand_synonyms_match_subproducto(query, expected_material):
+    df = pd.DataFrame(
+        [
+            {
+                "Material": "7024786",
+                "Subproducto": 'TV 50G315A 50" 4K LED GOOGLE_TV NGR KLLY',
+                "categoria": "TELEVISOR",
+                "marca": "N/A",
+                "modelo_limpio": 'TV 50G315A 50" 4K LED GOOGLE_TV NGR KLLY',
+                "especificaciones": "50 pulgadas 4K",
+                "CantDisponible": 10,
+                "Precio Cuotas": 1834900,
+            },
+            {
+                "Material": "7024294",
+                "Subproducto": "PTNT ATS 400W BT5.0 30KMT NG+CADENA MINC",
+                "categoria": "PATINETA",
+                "marca": "N/A",
+                "modelo_limpio": "PTNT ATS 400W BT5.0 30KMT NG+CADENA MINC",
+                "especificaciones": "400W",
+                "CantDisponible": 9,
+                "Precio Cuotas": 2299900,
+            },
+            {
+                "Material": "7024429",
+                "Subproducto": 'CMR EPIC88 2.0" 4K NG+RLJ DPRTV C80 ARGM',
+                "categoria": "CAMARA",
+                "marca": "N/A",
+                "modelo_limpio": 'CMR EPIC88 2.0" 4K NG+RLJ DPRTV C80 ARGM',
+                "especificaciones": "4K",
+                "CantDisponible": 3,
+                "Precio Cuotas": 1059900,
+            },
+            {
+                "Material": "7023987",
+                "Subproducto": "TORRE SONID AWSP14TW 100W BT5.0 NGR AIWA",
+                "categoria": "TORRE SONIDO",
+                "marca": "N/A",
+                "modelo_limpio": "TORRE SONID AWSP14TW 100W BT5.0 NGR AIWA",
+                "especificaciones": "100W",
+                "CantDisponible": 3,
+                "Precio Cuotas": 1100900,
+            },
+        ]
+    )
+    keywords = extract_search_keywords(query)
+    results = InventoryService.filter_inventory(df, keywords)
+    assert expected_material in set(results["Material"].tolist())  # TV with +SPRT
     assert "7023107" not in matched_ids  # TV with +SOPORT
     assert "7023740" not in matched_ids  # AUDIFONOS
 
@@ -273,3 +334,64 @@ def test_apply_intent_filters_unifies_portatil_and_computadores(intent_cat):
     assert len(results) == 16
     assert "7024306" in matched_ids
     assert "7023609" not in matched_ids
+
+
+@pytest.mark.parametrize(
+    "query,expected_material",
+    [
+        ("kalley", "7024786"),
+        ("tv kalley", "7024786"),
+        ("tv 50 kalley", "7024786"),
+        ("minca", "7024294"),
+        ("argom", "7024429"),
+        ("aiwa", "7023987"),
+    ],
+)
+def test_abbreviated_brand_synonyms_match_subproducto(query, expected_material):
+    df = pd.DataFrame(
+        [
+            {
+                "Material": "7024786",
+                "Subproducto": 'TV 50G315A 50" 4K LED GOOGLE_TV NGR KLLY',
+                "categoria": "TELEVISOR",
+                "marca": "N/A",
+                "modelo_limpio": 'TV 50G315A 50" 4K LED GOOGLE_TV NGR KLLY',
+                "especificaciones": "50 pulgadas 4K",
+                "CantDisponible": 10,
+                "Precio Cuotas": 1834900,
+            },
+            {
+                "Material": "7024294",
+                "Subproducto": "PTNT ATS 400W BT5.0 30KMT NG+CADENA MINC",
+                "categoria": "PATINETA",
+                "marca": "N/A",
+                "modelo_limpio": "PTNT ATS 400W BT5.0 30KMT NG+CADENA MINC",
+                "especificaciones": "400W",
+                "CantDisponible": 9,
+                "Precio Cuotas": 2299900,
+            },
+            {
+                "Material": "7024429",
+                "Subproducto": 'CMR EPIC88 2.0" 4K NG+RLJ DPRTV C80 ARGM',
+                "categoria": "CAMARA",
+                "marca": "N/A",
+                "modelo_limpio": 'CMR EPIC88 2.0" 4K NG+RLJ DPRTV C80 ARGM',
+                "especificaciones": "4K",
+                "CantDisponible": 3,
+                "Precio Cuotas": 1059900,
+            },
+            {
+                "Material": "7023987",
+                "Subproducto": "TORRE SONID AWSP14TW 100W BT5.0 NGR AIWA",
+                "categoria": "TORRE SONIDO",
+                "marca": "N/A",
+                "modelo_limpio": "TORRE SONID AWSP14TW 100W BT5.0 NGR AIWA",
+                "especificaciones": "100W",
+                "CantDisponible": 3,
+                "Precio Cuotas": 1100900,
+            },
+        ]
+    )
+    keywords = extract_search_keywords(query)
+    results = InventoryService.filter_inventory(df, keywords)
+    assert expected_material in set(results["Material"].tolist())
