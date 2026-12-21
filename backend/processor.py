@@ -630,10 +630,7 @@ async def get_latest_inventory():
 
         # 2. IN-MEMORY CACHE
         if _inventory_cache is not None:
-            if latest_pdf:
-                pdf_mtime = os.path.getmtime(latest_pdf)
-                if _inventory_cache_mtime >= pdf_mtime:
-                    return _inventory_cache
+            return _inventory_cache
 
         # 3. LOCAL JSON (Disk Cache)
         if os.path.exists(PROCESSED_DATA_FILE):
@@ -648,22 +645,15 @@ async def get_latest_inventory():
                     local_df = pd.DataFrame(local_data) # Legacy support
                     json_mtime = os.path.getmtime(PROCESSED_DATA_FILE)
 
-                if latest_pdf:
-                    pdf_mtime = os.path.getmtime(latest_pdf)
-                    if json_mtime >= pdf_mtime:
-                        print("✓ Cargando inventario local (Caché disco).")
-                        _inventory_cache = local_df
-                        _inventory_cache_mtime = json_mtime
-                        return _inventory_cache
-                else:
-                    print("✓ Cargando inventario local (Caché disco - sin PDF).")
+                if not local_df.empty:
+                    print("✓ Cargando inventario local (Caché disco).")
                     _inventory_cache = local_df
                     _inventory_cache_mtime = json_mtime
                     return _inventory_cache
             except Exception as e:
                 print(f"Error cargando JSON local: {e}")
 
-        # 4. LOCAL PDF PROCESSING (Last resort)
+        # 4. LOCAL PDF PROCESSING (Last resort only when DB and disk cache are both absent)
         if latest_pdf:
             print(f"Procesando PDF local más reciente: {latest_pdf}")
             _inventory_cache = await process_inventory_pdf(latest_pdf)

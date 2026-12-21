@@ -67,3 +67,6 @@ recover_inventory.py
 *.tmp
 temp_*
 *.log
+
+# Ephemeral inventory PDFs
+backend/storage/*.pdf
