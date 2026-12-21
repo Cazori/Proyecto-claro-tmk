@@ -218,7 +218,11 @@ class TestQuotasEndpoints:
         async def fake_save(_mapping):
             called["save"] = True
 
+        async def fake_upload(_path):
+            return None
+
         monkeypatch.setattr(supabase_db, "save_quotas_to_db", fake_save)
+        monkeypatch.setattr(supabase_db, "upload_cuotas_xlsx_to_supabase", fake_upload)
 
         with open(xlsx_src, "rb") as f:
             resp = client.post(
@@ -243,7 +247,11 @@ class TestQuotasEndpoints:
         async def fake_save(mapping):
             saved_payloads.append(mapping)
 
+        async def fake_upload(_path):
+            return None
+
         monkeypatch.setattr(supabase_db, "save_quotas_to_db", fake_save)
+        monkeypatch.setattr(supabase_db, "upload_cuotas_xlsx_to_supabase", fake_upload)
 
         resp = client.post("/process-quotas", headers={"X-Admin-Token": "secret-token"})
         assert resp.status_code == 200
