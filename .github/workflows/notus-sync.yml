@@ -3,8 +3,8 @@ name: Sync Notus Inventory
 on:
   workflow_dispatch:
   schedule:
-    # Every 2 hours from 7:00 AM to 9:00 PM America/Bogota (UTC-5)
-    - cron: '0 12,14,16,18,20,22,0,2 * * *'
+    # Every 2 hours at :15 (off-peak minute) from 7:15 AM to 9:15 PM America/Bogota (UTC-5)
+    - cron: '15 12,14,16,18,20,22,0,2 * * *'
 
 jobs:
   sync:
