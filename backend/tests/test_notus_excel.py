@@ -54,9 +54,15 @@ def test_process_inventory_excel_filters_phones_and_crosses_prices(tmp_path, mon
     async def fake_save_inventory_to_db(df):
         saved_dfs.append(df.copy())
 
+    import supabase_db
+
+    async def fake_download_cuotas(_dest):
+        return False
+
     monkeypatch.setattr(processor, "STORAGE_DIR", str(tmp_path))
     monkeypatch.setattr(processor, "PROCESSED_DATA_FILE", str(processed_json))
     monkeypatch.setattr(processor, "save_inventory_to_db", fake_save_inventory_to_db)
+    monkeypatch.setattr(supabase_db, "download_cuotas_xlsx_from_supabase", fake_download_cuotas)
 
     df = asyncio.run(processor.process_inventory_excel(str(notus_xlsx)))
 

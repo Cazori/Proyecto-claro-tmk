@@ -269,10 +269,11 @@ async def download_latest_inventory_pdf_from_supabase(local_dir: str):
     if sb is None: return None
     try:
         files = sb.storage.from_('inventories').list()
-        if not files: return None
+        pdf_files = [f for f in (files or []) if str(f.get('name', '')).lower().endswith('.pdf')]
+        if not pdf_files: return None
         
-        files.sort(key=lambda x: x.get('created_at', ''), reverse=True)
-        latest_filename = files[0]['name']
+        pdf_files.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+        latest_filename = pdf_files[0]['name']
         
         local_path = os.path.join(local_dir, latest_filename)
         with open(local_path, 'wb') as f:
@@ -284,3 +285,42 @@ async def download_latest_inventory_pdf_from_supabase(local_dir: str):
     except Exception as e:
         print(f"✗ Error descargando PDF de Supabase: {e}")
         return None
+
+
+@SUPABASE_RETRY
+async def upload_cuotas_xlsx_to_supabase(file_path: str):
+    """Persist cuotas.xlsx to Supabase Storage so Render restarts keep latest prices."""
+    sb = _sb()
+    if sb is None or not os.path.exists(file_path):
+        return
+    try:
+        with open(file_path, 'rb') as f:
+            sb.storage.from_('inventories').upload(
+                path='cuotas_latest.xlsx',
+                file=f,
+                file_options={"cache-control": "3600", "upsert": "true"}
+            )
+        print("✓ cuotas_latest.xlsx subido a Supabase Storage.")
+    except Exception as e:
+        print(f"✗ Error subiendo cuotas_latest.xlsx a Storage: {e}")
+
+
+@SUPABASE_RETRY
+async def download_cuotas_xlsx_from_supabase(dest_path: str) -> bool:
+    """Download latest cuotas_latest.xlsx from Supabase Storage if available."""
+    sb = _sb()
+    if sb is None:
+        return False
+    try:
+        res = sb.storage.from_('inventories').download('cuotas_latest.xlsx')
+        if not res:
+            return False
+        tmp_path = dest_path + ".tmp"
+        with open(tmp_path, 'wb') as f:
+            f.write(res)
+        os.replace(tmp_path, dest_path)
+        print("✓ cuotas_latest.xlsx descargado de Supabase Storage.")
+        return True
+    except Exception as e:
+        print(f"ℹ No se pudo descargar cuotas_latest.xlsx de Storage: {e}")
+        return False

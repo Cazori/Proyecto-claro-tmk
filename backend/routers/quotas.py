@@ -64,7 +64,7 @@ async def get_quotas_mapping():
 async def _run_and_persist_quotas() -> dict:
     """Execute process_quotas(), verify non-empty output, and await Supabase persistence."""
     from process_quotas import process_quotas
-    from supabase_db import save_quotas_to_db
+    from supabase_db import save_quotas_to_db, upload_cuotas_xlsx_to_supabase
 
     try:
         process_quotas()
@@ -84,6 +84,7 @@ async def _run_and_persist_quotas() -> dict:
 
     try:
         await save_quotas_to_db(result)
+        await upload_cuotas_xlsx_to_supabase(os.path.join(STORAGE_DIR, "cuotas.xlsx"))
     except Exception as e:
         raise HTTPException(
             status_code=503,

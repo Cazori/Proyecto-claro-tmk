@@ -479,6 +479,12 @@ async def process_inventory_excel(file_path: str):
         if not mat_col or not sub_col or not disp_col:
             raise ValueError("Faltan columnas requeridas en el Excel de Notus (Material, Subproducto, CantidadDisponible).")
 
+        try:
+            from supabase_db import download_cuotas_xlsx_from_supabase
+            await download_cuotas_xlsx_from_supabase(os.path.join(STORAGE_DIR, "cuotas.xlsx"))
+        except Exception:
+            pass
+
         prices_map = _load_prices_from_cuotas_xlsx()
         data = []
         skipped_phones = 0
