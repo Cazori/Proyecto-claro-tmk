@@ -27,41 +27,47 @@ def _login_if_needed(page, user: str, password: str) -> None:
     if "login.aspx" not in page.url.lower():
         return
 
-    page.fill("#txtUsuario", user)
-    page.fill("#txtPassword", password)
+    for attempt in range(2):
+        page.fill("#txtUsuario", user)
+        page.fill("#txtPassword", password)
 
-    # Click login submit button (either input[type=submit] or button)
-    login_btn = page.locator("#btnIngresar, input[type='submit']:not([id*='Captcha']):not([id*='Pop']), button:has-text('Ingresar'), button:has-text('Iniciar')").first
-    login_btn.click()
+        # Click login submit button (either input[type=submit] or button)
+        login_btn = page.locator("#btnIngresar, input[type='submit']:not([id*='Captcha']):not([id*='Pop']), button:has-text('Ingresar'), button:has-text('Iniciar')").first
+        login_btn.click()
+        try:
+            page.wait_for_url(lambda u: "login.aspx" not in u.lower(), timeout=15000)
+        except Exception:
+            page.wait_for_load_state("networkidle", timeout=10000)
+
+        # If a CAPTCHA modal is visible, stop cleanly without attempting to bypass it
+        captcha_input = page.locator("#pcCaptcha_captcha_TB_I")
+        if captcha_input.count() > 0 and captcha_input.is_visible():
+            raise RuntimeError(
+                "Notus mostró un CAPTCHA en el login. Inicia sesión manualmente con --headed una vez para guardar la sesión."
+            )
+
+        if "login.aspx" not in page.url.lower():
+            return
+
+        if attempt == 0:
+            page.wait_for_timeout(1200)
+
+    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    debug_shot = STORAGE_DIR / "notus_login_debug.png"
     try:
-        page.wait_for_url(lambda u: "login.aspx" not in u.lower(), timeout=15000)
+        page.screenshot(path=str(debug_shot), full_page=True)
     except Exception:
-        page.wait_for_load_state("networkidle", timeout=10000)
-
-    # If a CAPTCHA modal is visible, stop cleanly without attempting to bypass it
-    captcha_input = page.locator("#pcCaptcha_captcha_TB_I")
-    if captcha_input.count() > 0 and captcha_input.is_visible():
-        raise RuntimeError(
-            "Notus mostró un CAPTCHA en el login. Inicia sesión manualmente con --headed una vez para guardar la sesión."
-        )
-
-    if "login.aspx" in page.url.lower():
-        STORAGE_DIR.mkdir(parents=True, exist_ok=True)
-        debug_shot = STORAGE_DIR / "notus_login_debug.png"
-        try:
-            page.screenshot(path=str(debug_shot), full_page=True)
-        except Exception:
-            pass
-        body_text = ""
-        try:
-            body_text = " | ".join(
-                line.strip() for line in page.inner_text("body").splitlines() if line.strip()
-            )[:300]
-        except Exception:
-            pass
-        raise RuntimeError(
-            f"No se pudo iniciar sesión en Notus (URL: {page.url}, texto: {body_text!r})."
-        )
+        pass
+    body_text = ""
+    try:
+        body_text = " | ".join(
+            line.strip() for line in page.inner_text("body").splitlines() if line.strip()
+        )[:300]
+    except Exception:
+        pass
+    raise RuntimeError(
+        f"No se pudo iniciar sesión en Notus (URL: {page.url}, texto: {body_text!r})."
+    )
 
 
 def _navigate_to_inventory_frame(page):
