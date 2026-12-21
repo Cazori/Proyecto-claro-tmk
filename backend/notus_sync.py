@@ -112,42 +112,58 @@ def download_notus_excel(user: str, password: str, headed: bool = False) -> Path
         # Save refreshed session state
         context.storage_state(path=str(STATE_FILE))
 
-        frame = _navigate_to_inventory_frame(page)
+        try:
+            frame = _navigate_to_inventory_frame(page)
 
-        # Ensure Bodega = CEM Bogotá - ZF (DevExpress ASPxGridLookup)
-        bodega_input = frame.locator("input[id*='ddlBodega_I']").first
-        current_bodega = (bodega_input.input_value() or "").strip() if bodega_input.count() > 0 else ""
-        if "bogot" not in current_bodega.lower():
-            drop_btn = frame.locator("[id*='ddlBodega_B-1']").first
-            if drop_btn.count() > 0:
-                drop_btn.click()
-            elif bodega_input.count() > 0:
-                bodega_input.click()
-            frame.wait_for_timeout(800)
-            opt = frame.locator("td.dxgv:has-text('CEM Bogotá - ZF'):visible").first
-            if opt.count() > 0:
-                opt.click()
-                frame.wait_for_timeout(600)
+            # Wait for DevExpress controls to finish mounting
+            bodega_input = frame.locator("input[id*='ddlBodega_I']").first
+            bodega_input.wait_for(state="visible", timeout=20000)
 
-        # Trigger Filtrar Inventario (DevExpress wraps hidden input.dxb-hb inside clickable div/span)
-        filter_btn = frame.locator("#cbPrincipal_flDatosConsultar_btBuscar, div[id*='btBuscar']:visible").first
-        if filter_btn.count() > 0:
+            # Ensure Bodega = CEM Bogotá - ZF (DevExpress ASPxGridLookup)
+            current_bodega = (bodega_input.input_value() or "").strip()
+            if "bogot" not in current_bodega.lower():
+                drop_btn = frame.locator("[id*='ddlBodega_B-1']").first
+                if drop_btn.count() > 0:
+                    drop_btn.click()
+                else:
+                    bodega_input.click()
+                frame.wait_for_timeout(800)
+                opt = frame.locator("td.dxgv:has-text('CEM Bogotá - ZF'):visible").first
+                if opt.count() > 0:
+                    opt.click()
+                    frame.wait_for_timeout(800)
+
+            # Trigger Filtrar Inventario (DevExpress wraps hidden input.dxb-hb inside clickable div/span)
+            filter_btn = frame.locator("#cbPrincipal_flDatosConsultar_btBuscar, div[id*='btBuscar']:visible").first
+            filter_btn.wait_for(state="visible", timeout=20000)
+            frame.wait_for_timeout(500)
             filter_btn.click()
-            frame.wait_for_load_state("networkidle", timeout=25000)
-            frame.wait_for_timeout(1500)
 
-        # Exportar Inventario and capture .xlsx download
-        export_btn = frame.locator("#cbPrincipal_flDatosConsultar_pnlExportar_lbExportar")
-        export_btn.wait_for(state="visible", timeout=25000)
-        with page.expect_download(timeout=30000) as dl_info:
-            export_btn.click()
-        download = dl_info.value
-        dest = STORAGE_DIR / "notus_latest.xlsx"
-        download.save_as(str(dest))
+            export_btn = frame.locator("#cbPrincipal_flDatosConsultar_pnlExportar_lbExportar")
+            try:
+                export_btn.wait_for(state="visible", timeout=20000)
+            except Exception:
+                # Retry click once in case DevExpress ignored the first click during init
+                filter_btn.click()
+                export_btn.wait_for(state="visible", timeout=35000)
 
-        context.storage_state(path=str(STATE_FILE))
-        browser.close()
-        return dest
+            with page.expect_download(timeout=30000) as dl_info:
+                export_btn.click()
+            download = dl_info.value
+            dest = STORAGE_DIR / "notus_latest.xlsx"
+            download.save_as(str(dest))
+
+            context.storage_state(path=str(STATE_FILE))
+            browser.close()
+            return dest
+        except Exception:
+            try:
+                STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(STORAGE_DIR / "notus_login_debug.png"), full_page=True)
+            except Exception:
+                pass
+            browser.close()
+            raise
 
 
 def upload_to_cleo(file_path: Path, cleo_url: str) -> dict:
