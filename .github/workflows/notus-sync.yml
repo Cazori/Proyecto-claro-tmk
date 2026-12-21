@@ -33,3 +33,11 @@ jobs:
           NOTUS_PASSWORD: ${{ secrets.NOTUS_PASSWORD }}
         run: |
           python backend/notus_sync.py --cleo-url https://cleo-api-kf0i.onrender.com
+
+      - name: Upload debug screenshot on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notus-login-debug
+          path: backend/storage/notus_login_debug.png
+          if-no-files-found: ignore
