@@ -32,11 +32,11 @@ def _create_notus_excel(path: Path) -> None:
 
 def _create_cuotas_excel(path: Path) -> None:
     rows = [
-        [None, None, None, None, None],
-        [None, "Material", "Equipos de Tecnologia", "Precio \ncon IVA", "Pago\nContado"],
-        [None, "7024786", 'TV KALLEY 50" 50G315A 4KUHD', 1834900, 1834900],
-        [None, "7024992", "PC Len CI 5 8GBram 512GB 14", 3890900, 3890900],
-        [None, "7023451", "Patineta Electrica Segway E3 Pro", 2298900, 2298900],
+        [None, None, None, None, None, None],
+        [None, "Material", "Equipos de Tecnologia", "Precio \nsin IVA", "Precio \ncon IVA", "Pago\nContado"],
+        [None, "7024786", 'TV KALLEY 50" 50G315A 4KUHD', 1541933, 1834900, 1834900],
+        [None, "7024992", "PC Len CI 5 8GBram 512GB 14", 3269664, 3890900, 3890900],
+        [None, "7023451", "Patineta Electrica Segway E3 Pro", 2298900, 2298900, 2298900],
     ]
     with pd.ExcelWriter(path) as writer:
         pd.DataFrame(rows).to_excel(writer, sheet_name="Lista", index=False, header=False)

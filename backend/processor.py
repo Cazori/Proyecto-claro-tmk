@@ -388,7 +388,14 @@ def _load_prices_from_cuotas_xlsx() -> dict[str, float]:
         df_prices = pd.read_excel(cuotas_path, sheet_name=sheet_name, header=header_idx)
         df_prices.columns = [str(c).replace("\n", " ").strip() for c in df_prices.columns]
         mat_col = next((c for c in df_prices.columns if c.lower() == "material"), None)
-        iva_col = next((c for c in df_prices.columns if "precio" in c.lower() and "iva" in c.lower() and "inicial" not in c.lower()), None)
+        iva_col = next(
+            (
+                c
+                for c in df_prices.columns
+                if "precio" in c.lower() and "con" in c.lower() and "iva" in c.lower() and "inicial" not in c.lower()
+            ),
+            None,
+        )
         contado_col = next((c for c in df_prices.columns if "pago" in c.lower() and "contado" in c.lower()), None)
         if not mat_col:
             return {}
