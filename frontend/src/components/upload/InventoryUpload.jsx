@@ -8,10 +8,10 @@ const InventoryUpload = ({ file, setFile, handleFileUpload, uploadStatus }) => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
                 <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '10px' }}>Subir Archivo de Inventario</h3>
-                <p style={{ color: '#9CA3AF', marginBottom: '20px' }}>Arrastra tu PDF aquí o haz clic para buscar</p>
+                <p style={{ color: '#9CA3AF', marginBottom: '20px' }}>Sube tu PDF o Excel de Notus (.xlsx) aquí</p>
                 <input
                     type="file"
-                    accept=".pdf"
+                    accept=".pdf,.xlsx"
                     onChange={(e) => setFile(e.target.files[0])}
                     style={{ display: 'block', margin: '0 auto', color: '#9CA3AF' }}
                 />

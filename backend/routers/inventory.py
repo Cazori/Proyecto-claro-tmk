@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks
 from config import STORAGE_DIR
-from processor import process_inventory_pdf, rotate_inventories, get_latest_inventory
+from processor import process_inventory_pdf, process_inventory_excel, rotate_inventories, get_latest_inventory
 from supabase_db import upload_inventory_pdf_to_supabase
 
 router = APIRouter()
@@ -13,11 +13,15 @@ router = APIRouter()
 async def background_inventory_processing(file_path: str, filename: str):
     """Heavy lifting done in the background to avoid HTTP timeouts"""
     try:
-        rotate_inventories()
-        await process_inventory_pdf(file_path)
-        # Cloud Storage Upload (Raw PDF)
-        await upload_inventory_pdf_to_supabase(file_path, filename)
-        print(f"✓ Inventario {filename} procesado y sincronizado en segundo plano.")
+        if filename.lower().endswith(".xlsx"):
+            await process_inventory_excel(file_path)
+            print(f"✓ Inventario Excel Notus {filename} procesado y sincronizado en segundo plano.")
+        else:
+            rotate_inventories()
+            await process_inventory_pdf(file_path)
+            # Cloud Storage Upload (Raw PDF)
+            await upload_inventory_pdf_to_supabase(file_path, filename)
+            print(f"✓ Inventario {filename} procesado y sincronizado en segundo plano.")
     except Exception as e:
         print(f"✗ ERROR en procesamiento de fondo: {e}")
 
@@ -27,8 +31,8 @@ async def upload_inventory(background_tasks: BackgroundTasks, file: UploadFile =
     if "\x00" in raw_name or "/" in raw_name or "\\" in raw_name or ".." in raw_name:
         raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
     safe_name = Path(raw_name).name
-    if not safe_name or not safe_name.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF.")
+    if not safe_name or not safe_name.lower().endswith((".pdf", ".xlsx")):
+        raise HTTPException(status_code=400, detail="Solo se permiten archivos PDF o Excel (.xlsx).")
 
     file_path = os.path.join(STORAGE_DIR, safe_name)
     with open(file_path, "wb") as buffer:

@@ -133,7 +133,16 @@ def rule_based_normalization(desc):
         "APPL": "Apple", "IPHONE": "Apple", "IPAD": "Apple", "APPLE": "Apple",
         "TCL": "TCL",
         "NIU": "NIU",
-        "HONOR": "Honor"
+        "HONOR": "Honor", "HONR": "Honor",
+        "KLLY": "Kalley", "KALLEY": "Kalley",
+        "MINC": "Minca", "MINCA": "Minca",
+        "ARGM": "Argom", "ARGOM": "Argom",
+        "HSSN": "Hisense", "HISENSE": "Hisense",
+        "PNSC": "Panasonic", "PANASONIC": "Panasonic",
+        "SGWY": "Segway", "SEGWAY": "Segway",
+        "AIWA": "Aiwa",
+        "OPPO": "Oppo",
+        "ACER": "Acer",
     }
     for k, v in brands.items():
         if f" {k}" in f" {desc_upper}" or f"{k} " in f"{desc_upper} " or desc_upper.endswith(k):
@@ -307,50 +316,219 @@ async def process_inventory_pdf(file_path):
         
         df = df.drop_duplicates(subset=["Material", "Subproducto", "CantDisponible"])
         
-        # --- Lightweight Normalization ---
-        # Skip AI and get native categories, use simple rule-based for the rest
+        # Normalize and persist via shared finalizer
         df["categoria"] = df["categoria_nativa"]
-        df["marca"] = df["Subproducto"].apply(lambda x: rule_based_normalization(x).get("marca", "N/A"))
-        df["modelo_limpio"] = df["Subproducto"]
-        df["especificaciones"] = "-"
-        df["tip_venta"] = "-"
-
-        # Save in new format with metadata
-        now = datetime.now().isoformat()
-        
-        # Compute new materials by comparing with previous inventory
-        new_records = df.to_dict('records')
-        old_records = _load_old_records()
-        new_materials = compute_new_materials(old_records, new_records)
-        
-        inventory_payload = {
-            "last_update": now,
-            "records": new_records,
-            "new_materials": new_materials
-        }
-        # Atomic write: write to temp file then replace
-        tmp_path = PROCESSED_DATA_FILE + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(inventory_payload, f, ensure_ascii=False, indent=4)
-        os.replace(tmp_path, PROCESSED_DATA_FILE)
-        
-        # Invalidate cache so it's reloaded on next call
-        global _inventory_cache
-        _inventory_cache = None
-        
-        # PERSISTENCE: Save to Supabase (Wait for it)
-        await save_inventory_to_db(df)
-        
-        print(f"Éxito: {len(df)} ítems procesados.")
-        
-        # Explicitly clear temporary objects
-        del data
-        gc.collect()
-        
-        return df
+        return await _finalize_inventory_df(df)
 
     except Exception as e:
         print(f"Error en procesamiento híbrido: {e}")
+        return None
+
+
+def _infer_tech_category(subproducto: str) -> str:
+    """Infer standard Cleo uppercase category from a technology Subproducto string."""
+    s = str(subproducto or "").upper().strip()
+    if re.search(r"\bTV\b|TELEVIS", s):
+        return "TELEVISOR"
+    if re.search(r"\b(PRT|PORT|PORTATIL|LAPTOP|NOTEBOOK)\b", s):
+        return "PORTATIL"
+    if re.search(r"\b(TB|TBL|TBLT|TAB|TABLT|TMPD|T MPD|IPAD|MATEPAD)\b", s) or s.startswith("T MPD "):
+        return "TABLET"
+    if re.search(r"\b(SMRTWTCH|SMRTW|SMRWT|SMRT|WATCH|SMTWTCH|BAND)\b", s):
+        return "SMARTWATCH"
+    if re.search(r"\b(PTNT|PTNTA|PTNETA|PATINET|PATINETA|SCOOTER)\b", s):
+        return "PATINETA"
+    if re.search(r"\b(AUD|AUDF|AUDIF|AUDIFNS|AUDIFONS|AUDIFN|BUDS|FREECLIP|FREEARC|AIRPODS|DIADEMA)\b", s):
+        return "AUDIFONOS"
+    if re.search(r"\b(TRRE|TORRE)\b", s):
+        return "TORRE SONIDO"
+    if re.search(r"\b(MINICMPNTE|PARLANT|PARLNT|PARLANTE|SPEAKER)\b", s):
+        return "PARLANTE"
+    if re.search(r"\b(CMR|CAMARA)\b", s):
+        return "CAMARA"
+    if re.search(r"\b(CS|PS5|XBOX|CONSOLA)\b", s):
+        return "CONSOLA"
+    if re.search(r"\bMONITOR\b", s):
+        return "MONITOR"
+    return "TECNOLOGIA"
+
+
+def _clean_excel_price(val) -> float:
+    """Parse numeric price from Excel cell value."""
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+    text = str(val).strip()
+    if not text or text == "-":
+        return 0.0
+    digits = re.sub(r"[^\d]", "", text.split(",")[0])
+    return float(digits) if digits else 0.0
+
+
+def _load_prices_from_cuotas_xlsx() -> dict[str, float]:
+    """Load Material -> Precio con IVA (fallback Pago Contado) from STORAGE_DIR/cuotas.xlsx."""
+    cuotas_path = os.path.join(STORAGE_DIR, "cuotas.xlsx")
+    if not os.path.exists(cuotas_path):
+        return {}
+    try:
+        xl = pd.ExcelFile(cuotas_path)
+        sheet_name = "Lista" if "Lista" in xl.sheet_names else xl.sheet_names[0]
+        raw_df = pd.read_excel(cuotas_path, sheet_name=sheet_name, header=None)
+
+        header_idx = None
+        for idx, row in raw_df.iterrows():
+            row_vals = [str(v).strip().lower() for v in row.values if pd.notna(v)]
+            if any("material" == v for v in row_vals):
+                header_idx = idx
+                break
+        if header_idx is None:
+            return {}
+
+        df_prices = pd.read_excel(cuotas_path, sheet_name=sheet_name, header=header_idx)
+        df_prices.columns = [str(c).replace("\n", " ").strip() for c in df_prices.columns]
+        mat_col = next((c for c in df_prices.columns if c.lower() == "material"), None)
+        iva_col = next((c for c in df_prices.columns if "precio" in c.lower() and "iva" in c.lower() and "inicial" not in c.lower()), None)
+        contado_col = next((c for c in df_prices.columns if "pago" in c.lower() and "contado" in c.lower()), None)
+        if not mat_col:
+            return {}
+
+        prices: dict[str, float] = {}
+        for _, row in df_prices.iterrows():
+            raw_mat = row.get(mat_col)
+            if pd.isna(raw_mat):
+                continue
+            mat = re.sub(r"\.0$", "", str(raw_mat).strip())
+            if not mat:
+                continue
+            price = _clean_excel_price(row.get(iva_col)) if iva_col else 0.0
+            if price <= 0 and contado_col:
+                price = _clean_excel_price(row.get(contado_col))
+            if price > 0:
+                prices[mat] = price
+        return prices
+    except Exception as e:
+        print(f"⚠ Error cargando precios desde cuotas.xlsx: {e}")
+        return {}
+
+
+async def _finalize_inventory_df(df: pd.DataFrame) -> pd.DataFrame:
+    """Apply Bogotá/ZF filter, normalize columns, write processed_inventory.json, and persist to Supabase."""
+    if not df.empty and "Bodega" in df.columns:
+        df = df[df["Bodega"].astype(str).str.upper().str.contains("BOGOT|ZF|BOG")]
+        print(f"Filtrado estricto: BOGOTÁ/ZF. Items finales: {len(df)}")
+
+    df = df.drop_duplicates(subset=["Material", "Subproducto", "CantDisponible"]).copy()
+    if "categoria" not in df.columns and "categoria_nativa" in df.columns:
+        df["categoria"] = df["categoria_nativa"]
+    df["marca"] = df["Subproducto"].apply(lambda x: rule_based_normalization(x).get("marca", "N/A"))
+    df["modelo_limpio"] = df["Subproducto"]
+    df["especificaciones"] = "-"
+    df["tip_venta"] = "-"
+
+    now = datetime.now().isoformat()
+    new_records = df.to_dict("records")
+    old_records = _load_old_records()
+    new_materials = compute_new_materials(old_records, new_records)
+
+    inventory_payload = {
+        "last_update": now,
+        "records": new_records,
+        "new_materials": new_materials,
+    }
+    tmp_path = PROCESSED_DATA_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(inventory_payload, f, ensure_ascii=False, indent=4)
+    os.replace(tmp_path, PROCESSED_DATA_FILE)
+
+    global _inventory_cache
+    _inventory_cache = None
+
+    await save_inventory_to_db(df)
+    print(f"Éxito: {len(df)} ítems procesados.")
+    gc.collect()
+    return df
+
+
+async def process_inventory_excel(file_path: str):
+    """Parse a Notus .xlsx inventory export, keep only technology items, cross prices with cuotas.xlsx, and persist."""
+    try:
+        if not os.path.exists(file_path):
+            return None
+
+        raw_df = pd.read_excel(file_path, header=None)
+        header_idx = None
+        for idx, row in raw_df.iterrows():
+            vals = {str(v).strip().lower() for v in row.values if pd.notna(v)}
+            if "material" in vals and "subproducto" in vals:
+                header_idx = idx
+                break
+
+        if header_idx is None:
+            raise ValueError("El Excel no tiene las columnas requeridas ('Material' y 'Subproducto').")
+
+        df_in = pd.read_excel(file_path, header=header_idx)
+        df_in.columns = [str(c).strip() for c in df_in.columns]
+
+        col_map = {c.lower(): c for c in df_in.columns}
+        mat_col = col_map.get("material")
+        sub_col = col_map.get("subproducto")
+        bodega_col = col_map.get("bodega")
+        disp_col = col_map.get("cantidaddisponible") or col_map.get("cantidadeninventario")
+
+        if not mat_col or not sub_col or not disp_col:
+            raise ValueError("Faltan columnas requeridas en el Excel de Notus (Material, Subproducto, CantidadDisponible).")
+
+        prices_map = _load_prices_from_cuotas_xlsx()
+        data = []
+        skipped_phones = 0
+
+        for _, row in df_in.iterrows():
+            raw_mat = row.get(mat_col)
+            raw_sub = row.get(sub_col)
+            if pd.isna(raw_mat) or pd.isna(raw_sub):
+                continue
+
+            material = re.sub(r"\.0$", "", str(raw_mat).strip())
+            subproducto = str(raw_sub).strip()
+            if not material or not subproducto or not re.match(r"^\d{6,9}$", material):
+                continue
+
+            # Exclude Notus cellphones: 8-digit 700xxxxx codes and/or "... HL" suffix
+            sub_upper = subproducto.upper()
+            if (len(material) >= 8 and material.startswith("700")) or re.search(r"\bHL\s*$", sub_upper):
+                skipped_phones += 1
+                continue
+
+            bodega = str(row.get(bodega_col)).strip() if bodega_col and pd.notna(row.get(bodega_col)) else "CEM Bogotá - ZF"
+            raw_stock = row.get(disp_col)
+            try:
+                stock_val = float(raw_stock) if pd.notna(raw_stock) else 0.0
+            except (ValueError, TypeError):
+                stock_val = 0.0
+
+            precio_val = prices_map.get(material, 0.0)
+            categoria = _infer_tech_category(subproducto)
+
+            data.append({
+                "Bodega": bodega,
+                "Material": material,
+                "Subproducto": subproducto,
+                "categoria_nativa": categoria,
+                "CantDisponible": stock_val,
+                "Precio Cuotas": precio_val,
+            })
+
+        print(f"DEBUG: Excel Notus -> {len(data)} ítems de tecnología extraídos ({skipped_phones} celulares HL omitidos).")
+        if not data:
+            return None
+
+        df = pd.DataFrame(data)
+        df["categoria"] = df["categoria_nativa"]
+        return await _finalize_inventory_df(df)
+
+    except Exception as e:
+        print(f"Error procesando Excel de inventario Notus: {e}")
         return None
 
 def rotate_inventories():
