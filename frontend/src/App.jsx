@@ -98,11 +98,24 @@ const ChatApp = () => {
     setQuotasMapping(quotasData);
 
     if (inventoryMeta && inventoryMeta.last_update) {
-      const date = new Date(inventoryMeta.last_update);
-      const day = date.getDate();
-      const month = date.toLocaleString('es-ES', { month: 'long' });
-      const dynamicText = `Hola soy Cleo, estoy disponible para ti!, ultimo inventario registrado: ${day} de ${month}.`;
-      setMessages(prev => prev.map(m => m.id === 1 ? { ...m, text: dynamicText } : m));
+      const rawTs = String(inventoryMeta.last_update).trim();
+      const normalizedTs = /[zZ]|[+-]\d{2}:?\d{2}$/.test(rawTs) ? rawTs : `${rawTs}Z`;
+      const date = new Date(normalizedTs);
+      if (!Number.isNaN(date.getTime())) {
+        const dayMonth = date.toLocaleDateString('es-CO', {
+          day: 'numeric',
+          month: 'long',
+          timeZone: 'America/Bogota',
+        });
+        const timeStr = date.toLocaleTimeString('es-CO', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'America/Bogota',
+        });
+        const dynamicText = `Hola soy Cleo, estoy disponible para ti!, ultimo inventario registrado: ${dayMonth} a las ${timeStr} (hora Colombia).`;
+        setMessages(prev => prev.map(m => m.id === 1 ? { ...m, text: dynamicText } : m));
+      }
     } else if (knowledgeData || specsData) {
       const dynamicText = `Hola soy Cleo, estoy disponible para ti!`;
       setMessages(prev => prev.map(m => m.id === 1 ? { ...m, text: dynamicText } : m));
