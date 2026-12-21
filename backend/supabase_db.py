@@ -294,11 +294,15 @@ async def upload_cuotas_xlsx_to_supabase(file_path: str):
     if sb is None or not os.path.exists(file_path):
         return
     try:
+        try:
+            sb.storage.from_('inventories').remove(['cuotas_latest.xlsx'])
+        except Exception:
+            pass
         with open(file_path, 'rb') as f:
             sb.storage.from_('inventories').upload(
                 path='cuotas_latest.xlsx',
                 file=f,
-                file_options={"cache-control": "3600", "upsert": "true"}
+                file_options={"cache-control": "0", "upsert": "true"}
             )
         print("✓ cuotas_latest.xlsx subido a Supabase Storage.")
     except Exception as e:
@@ -307,19 +311,30 @@ async def upload_cuotas_xlsx_to_supabase(file_path: str):
 
 @SUPABASE_RETRY
 async def download_cuotas_xlsx_from_supabase(dest_path: str) -> bool:
-    """Download latest cuotas_latest.xlsx from Supabase Storage if available."""
+    """Download latest cuotas_latest.xlsx from Supabase Storage (bypassing CDN cache via signed URL)."""
     sb = _sb()
     if sb is None:
         return False
     try:
-        res = sb.storage.from_('inventories').download('cuotas_latest.xlsx')
+        res = None
+        try:
+            import urllib.request
+            signed = sb.storage.from_('inventories').create_signed_url('cuotas_latest.xlsx', 60)
+            signed_url = (signed or {}).get('signedURL') or (signed or {}).get('signedUrl')
+            if signed_url:
+                with urllib.request.urlopen(signed_url, timeout=15) as resp:
+                    res = resp.read()
+        except Exception:
+            res = None
+        if not res:
+            res = sb.storage.from_('inventories').download('cuotas_latest.xlsx')
         if not res:
             return False
         tmp_path = dest_path + ".tmp"
         with open(tmp_path, 'wb') as f:
             f.write(res)
         os.replace(tmp_path, dest_path)
-        print("✓ cuotas_latest.xlsx descargado de Supabase Storage.")
+        print(f"✓ cuotas_latest.xlsx descargado de Supabase Storage ({len(res)} bytes).")
         return True
     except Exception as e:
         print(f"ℹ No se pudo descargar cuotas_latest.xlsx de Storage: {e}")
