@@ -366,15 +366,15 @@ def _clean_excel_price(val) -> float:
     return float(digits) if digits else 0.0
 
 
-def _load_prices_from_cuotas_xlsx() -> dict[str, float]:
+def _load_prices_from_cuotas_xlsx(cuotas_path: str | None = None) -> dict[str, float]:
     """Load Material -> Precio con IVA (fallback Pago Contado) from STORAGE_DIR/cuotas.xlsx."""
-    cuotas_path = os.path.join(STORAGE_DIR, "cuotas.xlsx")
-    if not os.path.exists(cuotas_path):
+    target_path = cuotas_path or os.path.join(STORAGE_DIR, "cuotas.xlsx")
+    if not os.path.exists(target_path):
         return {}
     try:
-        xl = pd.ExcelFile(cuotas_path)
+        xl = pd.ExcelFile(target_path)
         sheet_name = "Lista" if "Lista" in xl.sheet_names else xl.sheet_names[0]
-        raw_df = pd.read_excel(cuotas_path, sheet_name=sheet_name, header=None)
+        raw_df = pd.read_excel(target_path, sheet_name=sheet_name, header=None)
 
         header_idx = None
         for idx, row in raw_df.iterrows():
@@ -385,7 +385,7 @@ def _load_prices_from_cuotas_xlsx() -> dict[str, float]:
         if header_idx is None:
             return {}
 
-        df_prices = pd.read_excel(cuotas_path, sheet_name=sheet_name, header=header_idx)
+        df_prices = pd.read_excel(target_path, sheet_name=sheet_name, header=header_idx)
         df_prices.columns = [str(c).replace("\n", " ").strip() for c in df_prices.columns]
         mat_col = next((c for c in df_prices.columns if c.lower() == "material"), None)
         iva_col = next(
@@ -489,8 +489,8 @@ async def process_inventory_excel(file_path: str):
         try:
             from supabase_db import download_cuotas_xlsx_from_supabase
             await download_cuotas_xlsx_from_supabase(os.path.join(STORAGE_DIR, "cuotas.xlsx"))
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"⚠ No se pudo descargar cuotas_latest.xlsx antes de cruzar precios (usando local): {e}")
 
         prices_map = _load_prices_from_cuotas_xlsx()
         data = []
@@ -543,6 +543,67 @@ async def process_inventory_excel(file_path: str):
     except Exception as e:
         print(f"Error procesando Excel de inventario Notus: {e}")
         return None
+
+
+async def refresh_inventory_prices_from_cuotas(cuotas_path: str | None = None) -> int:
+    """Re-cross current inventory prices against cuotas.xlsx and persist changes."""
+    prices_map = _load_prices_from_cuotas_xlsx(cuotas_path)
+    if not prices_map:
+        return 0
+
+    payload: dict = {}
+    records: list[dict] = []
+    if os.path.exists(PROCESSED_DATA_FILE):
+        try:
+            with open(PROCESSED_DATA_FILE, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict) and isinstance(loaded.get("records"), list):
+                payload = loaded
+                records = loaded["records"]
+        except Exception as e:
+            print(f"⚠ No se pudo leer {PROCESSED_DATA_FILE} para refrescar precios: {e}")
+
+    if not records:
+        df_current = await get_latest_inventory()
+        if df_current is None or df_current.empty:
+            return 0
+        records = df_current.to_dict("records")
+        payload = {"last_update": datetime.now().isoformat(), "records": records, "new_materials": []}
+
+    updated_count = 0
+    for rec in records:
+        raw_mat = rec.get("Material")
+        if raw_mat is None:
+            continue
+        mat = re.sub(r"\.0$", "", str(raw_mat).strip())
+        if mat not in prices_map:
+            continue
+        new_price = prices_map[mat]
+        old_price = _clean_excel_price(rec.get("Precio Cuotas", 0.0))
+        if old_price != new_price:
+            rec["Precio Cuotas"] = new_price
+            if "Precio Contado" in rec:
+                rec["Precio Contado"] = new_price
+            updated_count += 1
+
+    if updated_count == 0:
+        print("ℹ Precios de inventario ya estaban sincronizados con cuotas.xlsx (0 cambios).")
+        return 0
+
+    payload["last_update"] = datetime.now().isoformat()
+    payload["records"] = records
+    tmp_path = PROCESSED_DATA_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=4)
+    os.replace(tmp_path, PROCESSED_DATA_FILE)
+
+    global _inventory_cache, _inventory_cache_mtime
+    _inventory_cache = None
+    _inventory_cache_mtime = 0
+
+    await save_inventory_to_db(pd.DataFrame(records))
+    print(f"✓ Precios actualizados en inventario desde cuotas.xlsx: {updated_count} ítems modificados.")
+    return updated_count
 
 def rotate_inventories():
     """

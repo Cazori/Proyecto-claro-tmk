@@ -91,6 +91,12 @@ async def _run_and_persist_quotas() -> dict:
             detail=f"Cuotas procesadas localmente, pero falló el guardado en Supabase: {str(e)}",
         )
 
+    try:
+        from processor import refresh_inventory_prices_from_cuotas
+        await refresh_inventory_prices_from_cuotas(os.path.join(STORAGE_DIR, "cuotas.xlsx"))
+    except Exception as e:
+        print(f"⚠ Cuotas actualizadas, pero no se pudieron refrescar precios del inventario: {e}")
+
     return result
 
 

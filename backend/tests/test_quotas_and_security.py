@@ -258,6 +258,93 @@ class TestQuotasEndpoints:
         assert resp.json()["count"] == 1
         assert saved_payloads == [{"7023258": {"12": 140000}}]
 
+    def test_upload_quotas_refreshes_existing_inventory_prices(
+        self, client, isolated_storage, monkeypatch
+    ):
+        import processor
+
+        monkeypatch.setenv("CLEO_ADMIN_TOKEN", "secret-token")
+        processed_json = isolated_storage["storage_dir"] / "processed_inventory.json"
+        processed_json.write_text(
+            json.dumps(
+                {
+                    "last_update": "2026-12-15T10:00:00",
+                    "records": [
+                        {
+                            "Material": "7023258",
+                            "Subproducto": "TV TEST",
+                            "CantDisponible": 5,
+                            "Precio Cuotas": 1000000.0,
+                            "Precio Contado": 1000000.0,
+                        },
+                        {
+                            "Material": "7099999",
+                            "Subproducto": "SIN CAMBIO",
+                            "CantDisponible": 2,
+                            "Precio Cuotas": 500000.0,
+                        },
+                    ],
+                    "new_materials": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(processor, "STORAGE_DIR", str(isolated_storage["storage_dir"]))
+        monkeypatch.setattr(processor, "PROCESSED_DATA_FILE", str(processed_json))
+
+        saved_inv_dfs = []
+
+        async def fake_save_inv(df):
+            saved_inv_dfs.append(df.copy())
+
+        async def fake_save_quotas(_mapping):
+            return None
+
+        async def fake_upload(_path):
+            return None
+
+        async def fake_upload_spec(_path, _name):
+            return None
+
+        monkeypatch.setattr(processor, "save_inventory_to_db", fake_save_inv)
+        monkeypatch.setattr(supabase_db, "save_quotas_to_db", fake_save_quotas)
+        monkeypatch.setattr(supabase_db, "upload_cuotas_xlsx_to_supabase", fake_upload)
+        monkeypatch.setattr(supabase_db, "upload_spec_to_supabase", fake_upload_spec)
+
+        xlsx_src = isolated_storage["storage_dir"] / "new_cuotas.xlsx"
+        _write_sample_quotas_xlsx(
+            xlsx_src,
+            [
+                {
+                    "Material": "7023258",
+                    "Precio con IVA": 1250000,
+                    "Pago Contado": 1200000,
+                    "6 Meses": 220000,
+                }
+            ],
+        )
+
+        with open(xlsx_src, "rb") as f:
+            resp = client.post(
+                "/upload-quotas",
+                headers={"X-Admin-Token": "secret-token"},
+                files={
+                    "file": (
+                        "cuotas.xlsx",
+                        f,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    )
+                },
+            )
+
+        assert resp.status_code == 200
+        updated = json.loads(processed_json.read_text(encoding="utf-8"))
+        by_mat = {r["Material"]: r for r in updated["records"]}
+        assert by_mat["7023258"]["Precio Cuotas"] == 1250000.0
+        assert by_mat["7023258"]["Precio Contado"] == 1250000.0
+        assert by_mat["7099999"]["Precio Cuotas"] == 500000.0
+        assert len(saved_inv_dfs) == 1
+
 
 class TestSupabaseQuotasRetryAndCircuit:
     def test_save_quotas_retries_then_succeeds(self, monkeypatch):
