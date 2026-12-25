@@ -123,7 +123,18 @@ def download_notus_excel(user: str, password: str, headed: bool = False) -> Path
 
             # Wait for DevExpress controls to finish mounting
             bodega_input = frame.locator("input[id*='ddlBodega_I']").first
-            bodega_input.wait_for(state="visible", timeout=20000)
+            try:
+                bodega_input.wait_for(state="visible", timeout=45000)
+            except Exception:
+                # Single retry via direct navigation in case CargarMenu iframe stalled
+                page.goto(
+                    "https://appsnotus.logytechmobile.com/notus.cem.externo/MensajeriaEspecializada/ConsultaInventarioTecnologia.aspx",
+                    wait_until="networkidle",
+                    timeout=30000,
+                )
+                frame = page.main_frame
+                bodega_input = frame.locator("input[id*='ddlBodega_I']").first
+                bodega_input.wait_for(state="visible", timeout=45000)
 
             # Ensure Bodega = CEM Bogotá - ZF (DevExpress ASPxGridLookup)
             current_bodega = (bodega_input.input_value() or "").strip()
@@ -174,7 +185,17 @@ def download_notus_excel(user: str, password: str, headed: bool = False) -> Path
 
 def upload_to_cleo(file_path: Path, cleo_url: str) -> dict:
     import json
+    import time
+    import urllib.error
     import uuid
+
+    base_url = cleo_url.rstrip("/")
+    # Best-effort wakeup ping for Render cold starts before uploading payload
+    try:
+        with urllib.request.urlopen(f"{base_url}/health", timeout=60):
+            pass
+    except Exception:
+        pass
 
     boundary = f"----CleoNotus{uuid.uuid4().hex}"
     file_bytes = file_path.read_bytes()
@@ -184,15 +205,27 @@ def upload_to_cleo(file_path: Path, cleo_url: str) -> dict:
         f"Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n"
     ).encode("utf-8") + file_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
 
-    url = f"{cleo_url.rstrip('/')}/upload-inventory"
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    url = f"{base_url}/upload-inventory"
+    for attempt in range(2):
+        req = urllib.request.Request(
+            url,
+            data=body,
+            method="POST",
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if attempt == 0 and exc.code in (502, 503, 504):
+                time.sleep(5)
+                continue
+            raise
+        except (TimeoutError, urllib.error.URLError):
+            if attempt == 0:
+                time.sleep(5)
+                continue
+            raise
 
 
 def main():
