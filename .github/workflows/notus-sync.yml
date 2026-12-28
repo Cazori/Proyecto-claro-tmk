@@ -9,6 +9,9 @@ on:
 
 jobs:
   sync:
+    # PAUSADO (2026-12-28): bloquea también los disparos de cron-job.org (workflow_dispatch)
+    # hasta que se actualice NOTUS_PASSWORD en GitHub Secrets. Quitar `if: false` para reactivar.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
