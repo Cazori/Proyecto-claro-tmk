@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import pandas as pd
@@ -6,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException, BackgroundTasks
 from config import STORAGE_DIR
 from processor import process_inventory_pdf, process_inventory_excel, rotate_inventories, get_latest_inventory
-from supabase_db import upload_inventory_pdf_to_supabase
+from supabase_db import upload_inventory_pdf_to_supabase, get_metadata_db
 
 router = APIRouter()
 
@@ -49,6 +50,22 @@ async def upload_inventory(background_tasks: BackgroundTasks, file: UploadFile =
 @router.get("/inventory-metadata")
 async def get_inventory_metadata():
     inv_file = os.path.join(STORAGE_DIR, "processed_inventory.json")
+    if os.path.exists(inv_file):
+        try:
+            with open(inv_file, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+            if isinstance(payload, dict) and payload.get("last_update"):
+                return {"last_update": payload["last_update"], "status": "active"}
+        except Exception:
+            pass
+
+    try:
+        meta = await get_metadata_db()
+        if isinstance(meta, dict) and meta.get("last_update"):
+            return {"last_update": meta["last_update"], "status": "active"}
+    except Exception:
+        pass
+
     if os.path.exists(inv_file):
         last_mod = os.path.getmtime(inv_file)
         dt = datetime.fromtimestamp(last_mod)
