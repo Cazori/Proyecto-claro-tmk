@@ -7,6 +7,10 @@ on:
   #   # Every 2 hours at :15 (off-peak minute) from 7:15 AM to 9:15 PM America/Bogota (UTC-5)
   #   - cron: '15 12,14,16,18,20,22,0,2 * * *'
 
+permissions:
+  actions: write
+  issues: write
+
 jobs:
   sync:
     # PAUSADO (2026-12-28): bloquea también los disparos de cron-job.org (workflow_dispatch)
@@ -32,11 +36,35 @@ jobs:
           playwright install-deps chromium
 
       - name: Download from Notus and upload to Cleo
+        id: sync
         env:
           NOTUS_USER: ${{ secrets.NOTUS_USER }}
           NOTUS_PASSWORD: ${{ secrets.NOTUS_PASSWORD }}
         run: |
           python backend/notus_sync.py --cleo-url https://cleo-api-kf0i.onrender.com
+
+      - name: Disable workflow and open alert issue on auth/lockout error
+        if: failure() && steps.sync.outputs.auth_error == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTH_CODE: ${{ steps.sync.outputs.auth_code }}
+          AUTH_LABEL: ${{ steps.sync.outputs.auth_label }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh workflow disable "notus-sync.yml" --repo "${{ github.repository }}" || true
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "🚨 Notus Sync pausado automáticamente: ${AUTH_LABEL}" \
+            --body "El workflow **Sync Notus Inventory** se auto-desactivó para evitar bloquear la cuenta de Notus.
+
+          - **Motivo:** ${AUTH_LABEL}
+          - **Código:** \`${AUTH_CODE}\`
+          - **Ejecución:** ${RUN_URL}
+
+          **Siguientes pasos:**
+          1. Resuelve el cambio de contraseña / desbloqueo en Notus.
+          2. Actualiza el secret \`NOTUS_PASSWORD\` en GitHub Settings → Secrets and variables → Actions.
+          3. Reactiva el workflow en GitHub Actions (Enable workflow)." || true
 
       - name: Upload debug screenshot on failure
         if: failure()

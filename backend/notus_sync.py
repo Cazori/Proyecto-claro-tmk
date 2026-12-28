@@ -8,7 +8,9 @@ Usage:
 """
 import argparse
 import os
+import re
 import sys
+import unicodedata
 import urllib.request
 from pathlib import Path
 from dotenv import load_dotenv
@@ -22,11 +24,194 @@ NOTUS_HOME_URL = "https://appsnotus.logytechmobile.com/notus.cem.externo/Home.as
 NOTUS_LOGIN_URL = "https://appsnotus.logytechmobile.com/notus.cem.externo/login.aspx"
 DEFAULT_CLEO_URL = "https://cleo-api-kf0i.onrender.com"
 
+EXIT_PASSWORD_CHANGE = 2
+EXIT_ACCOUNT_LOCKED = 3
+EXIT_INVALID_CREDENTIALS = 4
+EXIT_CAPTCHA = 5
+
+_LOCKED_PHRASES = (
+    "usuario bloqueado",
+    "cuenta bloqueada",
+    "esta bloquead",
+    "encuentra bloquead",
+    "sido bloquead",
+    "bloqueado por",
+    "bloqueada por",
+    "exceso de intentos",
+    "excedio el numero de intentos",
+    "supero el numero de intentos",
+    "intentos maximos",
+    "usuario suspendido",
+    "cuenta suspendida",
+    "usuario inactivo",
+    "cuenta inactiva",
+    "account locked",
+    "user locked",
+)
+
+_PASSWORD_CHANGE_URL_MARKERS = (
+    "cambioclave",
+    "cambiarclave",
+    "cambiopassword",
+    "cambiarpassword",
+    "changepassword",
+    "resetpassword",
+    "expir",
+)
+
+_PASSWORD_CHANGE_PHRASES = (
+    "cambiar contrasena",
+    "cambio de contrasena",
+    "cambiar clave",
+    "cambio de clave",
+    "cambiar su contrasena",
+    "cambiar su clave",
+    "debe cambiar",
+    "contrasena vencida",
+    "clave vencida",
+    "contrasena expirada",
+    "clave expirada",
+    "contrasena caducada",
+    "clave caducada",
+    "contrasena ha expirado",
+    "clave ha expirado",
+    "actualizar contrasena",
+    "actualizar clave",
+    "password expired",
+    "must change password",
+    "change your password",
+)
+
+_INVALID_CREDENTIALS_PHRASES = (
+    "usuario o contrasena incorrect",
+    "usuario o clave incorrect",
+    "contrasena incorrect",
+    "clave incorrect",
+    "credenciales invalid",
+    "credenciales incorrect",
+    "usuario o contrasena invalid",
+    "usuario o clave invalid",
+    "usuario invalido",
+    "usuario no existe",
+    "error de autenticacion",
+    "acceso denegado",
+    "no autorizado",
+    "invalid credentials",
+    "invalid username",
+    "invalid password",
+    "login failed",
+)
+
+
+class NotusAuthError(RuntimeError):
+    """Raised when Notus requires user intervention (no further login retries)."""
+
+    def __init__(self, code: str, exit_code: int, label: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.exit_code = exit_code
+        self.label = label
+
+
+def _normalize_text(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", ascii_only).strip().lower()
+
+
+def _detect_auth_issue(url: str, body_text: str) -> tuple[str, int, str] | None:
+    norm_url = _normalize_text(url)
+    norm_body = _normalize_text(body_text)
+
+    if any(phrase in norm_body for phrase in _LOCKED_PHRASES):
+        return (
+            "ACCOUNT_LOCKED",
+            EXIT_ACCOUNT_LOCKED,
+            "Cuenta bloqueada o inactiva en Notus",
+        )
+
+    if any(marker in norm_url for marker in _PASSWORD_CHANGE_URL_MARKERS) or any(
+        phrase in norm_body for phrase in _PASSWORD_CHANGE_PHRASES
+    ):
+        return (
+            "PASSWORD_CHANGE_REQUIRED",
+            EXIT_PASSWORD_CHANGE,
+            "Notus pidió cambio de contraseña (vencida o requerida)",
+        )
+
+    if any(phrase in norm_body for phrase in _INVALID_CREDENTIALS_PHRASES):
+        return (
+            "INVALID_CREDENTIALS",
+            EXIT_INVALID_CREDENTIALS,
+            "Credenciales inválidas en Notus",
+        )
+
+    return None
+
+
+def _extract_body_text(page) -> str:
+    try:
+        return " | ".join(
+            line.strip() for line in page.inner_text("body").splitlines() if line.strip()
+        )[:600]
+    except Exception:
+        return ""
+
+
+def _save_debug_screenshot(page) -> None:
+    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    debug_shot = STORAGE_DIR / "notus_login_debug.png"
+    try:
+        page.screenshot(path=str(debug_shot), full_page=True)
+    except Exception:
+        pass
+
+
+def _write_github_outputs(exc: NotusAuthError) -> None:
+    summary_path = os.getenv("GITHUB_STEP_SUMMARY", "").strip()
+    if summary_path:
+        try:
+            with open(summary_path, "a", encoding="utf-8") as fh:
+                fh.write(
+                    f"### 🚨 Notus Sync detenido automáticamente\n\n"
+                    f"- **Motivo:** {exc.label}\n"
+                    f"- **Código:** `{exc.code}` (exit `{exc.exit_code}`)\n"
+                    f"- **Detalle:** {exc}\n"
+                    f"- **Acción:** no se reintentó el login para proteger la cuenta.\n"
+                )
+        except Exception:
+            pass
+
+    output_path = os.getenv("GITHUB_OUTPUT", "").strip()
+    if output_path:
+        try:
+            with open(output_path, "a", encoding="utf-8") as fh:
+                fh.write("auth_error=true\n")
+                fh.write(f"auth_code={exc.code}\n")
+                fh.write(f"auth_exit_code={exc.exit_code}\n")
+                fh.write(f"auth_label={exc.label}\n")
+        except Exception:
+            pass
+
 
 def _login_if_needed(page, user: str, password: str) -> None:
+    # Detect auth issues even before attempting login (e.g. stale session redirected to password change)
+    initial_text = _extract_body_text(page)
+    initial_issue = _detect_auth_issue(page.url, initial_text)
+    if initial_issue is not None:
+        code, exit_code, label = initial_issue
+        _save_debug_screenshot(page)
+        raise NotusAuthError(
+            code,
+            exit_code,
+            label,
+            f"{label} (URL: {page.url}, texto: {initial_text[:300]!r}).",
+        )
+
     if "login.aspx" not in page.url.lower():
         return
 
+    body_text = ""
     for attempt in range(2):
         page.fill("#txtUsuario", user)
         page.fill("#txtPassword", password)
@@ -39,34 +224,43 @@ def _login_if_needed(page, user: str, password: str) -> None:
         except Exception:
             page.wait_for_load_state("networkidle", timeout=10000)
 
-        # If a CAPTCHA modal is visible, stop cleanly without attempting to bypass it
+        # If a CAPTCHA modal is visible, stop cleanly without retrying or attempting to bypass it
         captcha_input = page.locator("#pcCaptcha_captcha_TB_I")
         if captcha_input.count() > 0 and captcha_input.is_visible():
-            raise RuntimeError(
-                "Notus mostró un CAPTCHA en el login. Inicia sesión manualmente con --headed una vez para guardar la sesión."
+            _save_debug_screenshot(page)
+            raise NotusAuthError(
+                "CAPTCHA_REQUIRED",
+                EXIT_CAPTCHA,
+                "Notus mostró un CAPTCHA en el login",
+                "Notus mostró un CAPTCHA en el login. Inicia sesión manualmente con --headed una vez para guardar la sesión.",
+            )
+
+        body_text = _extract_body_text(page)
+        issue = _detect_auth_issue(page.url, body_text)
+        if issue is not None:
+            code, exit_code, label = issue
+            _save_debug_screenshot(page)
+            raise NotusAuthError(
+                code,
+                exit_code,
+                label,
+                f"{label} (URL: {page.url}, intento: {attempt + 1}, texto: {body_text[:300]!r}).",
             )
 
         if "login.aspx" not in page.url.lower():
             return
 
+        # Only retry once when login.aspx reloads silently with NO error/lockout/password-change message
         if attempt == 0:
+            print(
+                "ℹ Notus volvió a mostrar login.aspx sin mensaje de error; ejecutando 2.º intento...",
+                file=sys.stderr,
+            )
             page.wait_for_timeout(1200)
 
-    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
-    debug_shot = STORAGE_DIR / "notus_login_debug.png"
-    try:
-        page.screenshot(path=str(debug_shot), full_page=True)
-    except Exception:
-        pass
-    body_text = ""
-    try:
-        body_text = " | ".join(
-            line.strip() for line in page.inner_text("body").splitlines() if line.strip()
-        )[:300]
-    except Exception:
-        pass
+    _save_debug_screenshot(page)
     raise RuntimeError(
-        f"No se pudo iniciar sesión en Notus (URL: {page.url}, texto: {body_text!r})."
+        f"No se pudo iniciar sesión en Notus tras 2 intentos silenciosos (URL: {page.url}, texto: {body_text[:300]!r})."
     )
 
 
@@ -242,7 +436,12 @@ def main():
         print("ERROR: Configura NOTUS_USER y NOTUS_PASSWORD en backend/.env", file=sys.stderr)
         sys.exit(1)
 
-    xlsx_path = download_notus_excel(user, password, headed=args.headed)
+    try:
+        xlsx_path = download_notus_excel(user, password, headed=args.headed)
+    except NotusAuthError as exc:
+        _write_github_outputs(exc)
+        print(f"ERROR [{exc.code}]: {exc}", file=sys.stderr)
+        sys.exit(exc.exit_code)
     print(f"✓ Descargado desde Notus: {xlsx_path} ({xlsx_path.stat().st_size} bytes)")
 
     if args.dry_run:
