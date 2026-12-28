@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">
+  <defs>
+    <clipPath id="screen">
+      <circle cx="240" cy="240" r="212"/>
+    </clipPath>
+    <radialGradient id="bezelGrad" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#2A2D34"/>
+      <stop offset="100%" stop-color="#0E1014"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="240" cy="240" r="236" fill="url(#bezelGrad)" stroke="#3F444E" stroke-width="2"/>
+  <circle cx="240" cy="240" r="216" fill="#000000" stroke="#1F242D" stroke-width="3"/>
+
+  <g stroke="#525866" stroke-width="2" opacity="0.7">
+    <line x1="240" y1="10" x2="240" y2="20"/>
+    <line x1="240" y1="460" x2="240" y2="470"/>
+    <line x1="10" y1="240" x2="20" y2="240"/>
+    <line x1="460" y1="240" x2="470" y2="240"/>
+  </g>
+
+  <g clip-path="url(#screen)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+    <rect x="0" y="0" width="480" height="480" fill="#000000"/>
+
+    <!-- Header -->
+    <text x="240" y="66" text-anchor="middle" fill="#EF4444" font-size="13" font-weight="700" letter-spacing="1.2">CUOTAS · ID 80412</text>
+    <text x="240" y="88" text-anchor="middle" fill="#D1D5DB" font-size="14" font-weight="600">Samsung CU7000 55"</text>
+
+    <!-- Plan 1 (Active / highlight) -->
+    <rect x="68" y="114" width="344" height="78" rx="22" fill="#181214" stroke="#EF4444" stroke-width="2"/>
+    <text x="90" y="143" fill="#FCA5A5" font-size="12" font-weight="700">12 CUOTAS</text>
+    <text x="90" y="172" fill="#FFFFFF" font-size="25" font-weight="900">$183.250 / mes</text>
+    <text x="392" y="143" text-anchor="end" fill="#86EFAC" font-size="11" font-weight="700">0% INT</text>
+
+    <!-- Plan 2 -->
+    <rect x="68" y="206" width="344" height="74" rx="22" fill="#14181F" stroke="#262C36" stroke-width="1.5"/>
+    <text x="90" y="234" fill="#9CA3AF" font-size="12" font-weight="700">24 CUOTAS</text>
+    <text x="90" y="262" fill="#E5E7EB" font-size="23" font-weight="800">$104.500 / mes</text>
+
+    <!-- Plan 3 -->
+    <rect x="68" y="294" width="344" height="74" rx="22" fill="#11141A" stroke="#1F242D" stroke-width="1.5"/>
+    <text x="90" y="322" fill="#9CA3AF" font-size="12" font-weight="700">36 CUOTAS</text>
+    <text x="90" y="350" fill="#D1D5DB" font-size="22" font-weight="700">$76.900 / mes</text>
+
+    <text x="240" y="404" text-anchor="middle" fill="#6B7280" font-size="11">Valores de ejemplo · Datos reales desde /quotas</text>
+  </g>
+</svg>

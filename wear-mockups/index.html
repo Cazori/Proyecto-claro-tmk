@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cleo Wear — Mockups SVG (Galaxy Watch8 Classic)</title>
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --card: #13171e;
+      --border: #232a35;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    header {
+      max-width: 1200px;
+      margin: 0 auto 28px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+    }
+    h1 span { color: var(--accent); }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .flow {
+      max-width: 1200px;
+      margin: 14px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: #d1d5db;
+    }
+    .pill {
+      background: #1a1f29;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .pill strong { color: var(--accent); }
+    .grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .card img {
+      width: 260px;
+      height: 260px;
+      max-width: 100%;
+      display: block;
+    }
+    .step {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-top: 12px;
+    }
+    h2 {
+      margin: 4px 0 6px;
+      font-size: 16px;
+    }
+    p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span>Cleo Wear</span> — Mockups SVG (Galaxy Watch8 Classic)</h1>
+    <p class="subtitle">Navegación con bisel físico · Filtros independientes · Fondo AMOLED #000000 · Datos de ejemplo basados en <code>backend/routers/</code></p>
+    <div class="flow">
+      <span class="pill"><strong>Bisel:</strong> mover / scroll con háptica</span>
+      <span class="pill"><strong>Táctil:</strong> seleccionar / entrar</span>
+      <span class="pill"><strong>Atrás / swipe derecha:</strong> volver</span>
+      <span class="pill"><strong>Caché:</strong> sync solo si cambia <code>last_update</code></span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <img src="01-categorias.svg" alt="Pantalla 1: Categorías" />
+      <div class="step">Pantalla 1 · Inicio</div>
+      <h2>Categorías</h2>
+      <p>Gira el bisel entre TELEVISOR, PORTÁTIL, TABLET, etc. Tap en la categoría central para abrir filtros.</p>
+    </section>
+
+    <section class="card">
+      <img src="02-filtro-tv.svg" alt="Pantalla 2: Filtro rápido TV" />
+      <div class="step">Pantalla 2 · Filtro</div>
+      <h2>Filtro rápido (independiente)</h2>
+      <p>Por defecto en <strong>Todos</strong> (1 tap). En otras categorías solo muestra <em>Todos</em> y <em>Por marca</em>; en TV agrega <em>Por pulgadas</em>.</p>
+    </section>
+
+    <section class="card">
+      <img src="02b-selector-marca.svg" alt="Pantalla 2b: Selector de marca" />
+      <div class="step">Pantalla 2b · Opcional</div>
+      <h2>Selector de marca</h2>
+      <p>Aparece si eliges <em>Por marca</em>. Giras el bisel entre marcas con contador de modelos.</p>
+    </section>
+
+    <section class="card">
+      <img src="02c-selector-pulgadas.svg" alt="Pantalla 2c: Selector de pulgadas" />
+      <div class="step">Pantalla 2c · Solo TV</div>
+      <h2>Selector de pulgadas</h2>
+      <p>Aparece si eliges <em>Por pulgadas</em> en TV. Se extrae del catálogo cacheado sin tocar backend ni web.</p>
+    </section>
+
+    <section class="card">
+      <img src="03-modelos.svg" alt="Pantalla 3: Modelos filtrados" />
+      <div class="step">Pantalla 3 · Lista</div>
+      <h2>Modelos filtrados</h2>
+      <p>Lista corta con modelo, precio, stock e ID de material. Bisel para recorrer, tap para ver ficha.</p>
+    </section>
+
+    <section class="card">
+      <img src="04-ficha.svg" alt="Pantalla 4: Ficha rápida" />
+      <div class="step">Pantalla 4 · Detalle</div>
+      <h2>Ficha rápida</h2>
+      <p>Precio grande, stock, ID y resumen de specs. Botón directo a cuotas (<code>/quotas</code>).</p>
+    </section>
+
+    <section class="card">
+      <img src="05-cuotas.svg" alt="Pantalla 5: Cuotas" />
+      <div class="step">Pantalla 5 · Financiamiento</div>
+      <h2>Cuotas</h2>
+      <p>Planes de pago por <code>MaterialID</code> en tarjetas grandes de alto contraste con scroll por bisel.</p>
+    </section>
+  </main>
+</body>
+</html>

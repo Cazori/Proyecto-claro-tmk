@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">
+  <defs>
+    <clipPath id="screen">
+      <circle cx="240" cy="240" r="212"/>
+    </clipPath>
+    <radialGradient id="bezelGrad" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#2A2D34"/>
+      <stop offset="100%" stop-color="#0E1014"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="240" cy="240" r="236" fill="url(#bezelGrad)" stroke="#3F444E" stroke-width="2"/>
+  <circle cx="240" cy="240" r="216" fill="#000000" stroke="#1F242D" stroke-width="3"/>
+
+  <g stroke="#525866" stroke-width="2" opacity="0.7">
+    <line x1="240" y1="10" x2="240" y2="20"/>
+    <line x1="240" y1="460" x2="240" y2="470"/>
+    <line x1="10" y1="240" x2="20" y2="240"/>
+    <line x1="460" y1="240" x2="470" y2="240"/>
+  </g>
+
+  <g clip-path="url(#screen)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+    <rect x="0" y="0" width="480" height="480" fill="#000000"/>
+
+    <!-- Header -->
+    <text x="240" y="66" text-anchor="middle" fill="#EF4444" font-size="13" font-weight="700" letter-spacing="1.2">TV · POR PULGADAS</text>
+    <text x="240" y="88" text-anchor="middle" fill="#9CA3AF" font-size="13">Selecciona un tamaño</text>
+
+    <!-- Right bezel scroll indicator -->
+    <path d="M 432 162 A 206 206 0 0 1 432 318" fill="none" stroke="#1F2937" stroke-width="6" stroke-linecap="round"/>
+    <path d="M 442 206 A 206 206 0 0 1 442 274" fill="none" stroke="#EF4444" stroke-width="6" stroke-linecap="round"/>
+
+    <!-- Previous -->
+    <text x="240" y="148" text-anchor="middle" fill="#6B7280" font-size="21" font-weight="600">50"  ·  6</text>
+
+    <!-- Active item -->
+    <rect x="86" y="178" width="308" height="96" rx="48" fill="#181214" stroke="#EF4444" stroke-width="2.5"/>
+    <text x="240" y="226" text-anchor="middle" fill="#FFFFFF" font-size="40" font-weight="800">55"</text>
+    <text x="240" y="254" text-anchor="middle" fill="#FCA5A5" font-size="14" font-weight="600">7 modelos disponibles</text>
+
+    <!-- Next items -->
+    <text x="240" y="314" text-anchor="middle" fill="#9CA3AF" font-size="22" font-weight="600">65"  ·  5</text>
+    <text x="240" y="352" text-anchor="middle" fill="#6B7280" font-size="19" font-weight="600">43"  ·  4</text>
+
+    <!-- Footer -->
+    <text x="240" y="402" text-anchor="middle" fill="#9CA3AF" font-size="12">Extraído del catálogo cacheado</text>
+  </g>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">
+  <defs>
+    <clipPath id="screen">
+      <circle cx="240" cy="240" r="212"/>
+    </clipPath>
+    <radialGradient id="bezelGrad" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#2A2D34"/>
+      <stop offset="100%" stop-color="#0E1014"/>
+    </radialGradient>
+  </defs>
+
+  <circle cx="240" cy="240" r="236" fill="url(#bezelGrad)" stroke="#3F444E" stroke-width="2"/>
+  <circle cx="240" cy="240" r="216" fill="#000000" stroke="#1F242D" stroke-width="3"/>
+
+  <g stroke="#525866" stroke-width="2" opacity="0.7">
+    <line x1="240" y1="10" x2="240" y2="20"/>
+    <line x1="240" y1="460" x2="240" y2="470"/>
+    <line x1="10" y1="240" x2="20" y2="240"/>
+    <line x1="460" y1="240" x2="470" y2="240"/>
+  </g>
+
+  <g clip-path="url(#screen)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+    <rect x="0" y="0" width="480" height="480" fill="#000000"/>
+
+    <!-- Brand & Model -->
+    <text x="240" y="66" text-anchor="middle" fill="#9CA3AF" font-size="13" font-weight="700" letter-spacing="1.2">SAMSUNG · 55"</text>
+    <text x="240" y="92" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="800">CU7000 Crystal UHD</text>
+
+    <!-- Big Price -->
+    <text x="240" y="138" text-anchor="middle" fill="#FFFFFF" font-size="36" font-weight="900">$2.199.000</text>
+
+    <!-- Stock + Material pills -->
+    <rect x="132" y="158" width="102" height="30" rx="15" fill="#14532D"/>
+    <text x="183" y="178" text-anchor="middle" fill="#86EFAC" font-size="13" font-weight="700">Stock: 6</text>
+    <rect x="244" y="158" width="104" height="30" rx="15" fill="#1F242D"/>
+    <text x="296" y="178" text-anchor="middle" fill="#D1D5DB" font-size="12" font-weight="600">ID: 80412</text>
+
+    <!-- Specs summary (more breathing room without tip_venta) -->
+    <rect x="68" y="208" width="344" height="106" rx="22" fill="#14181F" stroke="#262C36" stroke-width="1.5"/>
+    <text x="90" y="234" fill="#FCA5A5" font-size="11" font-weight="800" letter-spacing="1.0">SPECS</text>
+    <text x="90" y="260" fill="#F3F4F6" font-size="15" font-weight="600">4K UHD · 60 Hz · PurColor</text>
+    <text x="90" y="284" fill="#D1D5DB" font-size="14">3 HDMI · 1 USB · Tizen OS</text>
+    <text x="90" y="304" fill="#9CA3AF" font-size="12">Audio 20W · Bluetooth 5.2</text>
+
+    <!-- CTA Button: Ver Cuotas -->
+    <rect x="126" y="334" width="228" height="54" rx="27" fill="#EF4444"/>
+    <text x="240" y="368" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="800">Ver Cuotas ›</text>
+
+    <text x="240" y="416" text-anchor="middle" fill="#6B7280" font-size="11">↻ Scroll para más specs</text>
+  </g>
+</svg>
