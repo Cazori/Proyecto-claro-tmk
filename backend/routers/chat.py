@@ -104,15 +104,26 @@ def extract_search_keywords(query: str) -> list[str]:
     return valid_keywords
 
 
+DIRECT_LOOKUP_TERMS = {"ps4", "ps5", "playstation", "xbox", "nintendo", "switch"}
+
+
+def _is_known_catalog_token(k: str) -> bool:
+    return (
+        k in CATEGORIA_ALIASES
+        or k in DIRECT_LOOKUP_TERMS
+        or k in SYNONYMS
+        or k in SYNONYMS.values()
+        or k.isdigit()
+        or '"' in k
+    )
+
+
 def _is_direct_catalog_lookup(valid_keywords: list[str]) -> bool:
     """True when the query is a short, direct product/category/brand lookup that
     does not need LLM intent parsing if deterministic filtering found 0 matches."""
     if not valid_keywords or len(valid_keywords) > 2:
         return False
-    return any(
-        k in CATEGORIA_ALIASES or k in SYNONYMS or k in SYNONYMS.values()
-        for k in valid_keywords
-    )
+    return all(_is_known_catalog_token(k) for k in valid_keywords)
 
 
 @router.get("/chat")

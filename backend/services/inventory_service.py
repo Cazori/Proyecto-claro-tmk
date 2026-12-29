@@ -14,7 +14,7 @@ CATEGORY_GROUPS = (
     {"reloj", "relojes", "sw", "smartwatch", "watch"},
     {"ptn", "patineta", "patinetas", "scooter", "scooters"},
     {"aud", "audifono", "audifonos", "auricular", "auriculares", "cascos", "buds"},
-    {"consola", "consolas", "playstation", "ps4", "ps5", "xbox", "nintendo"},
+    {"consola", "consolas"},
 )
 
 CATEGORIA_ALIASES = {
@@ -100,6 +100,8 @@ class InventoryService:
                     or (bool(marca_norm) and (k in marca_norm or marca_norm in k))
                     or _matches_categoria(k, categoria_norm)
                     or (k == "ptn" and any(s in subprod_norm for s in ["ptn", "ptnet", "patinet", "scter"]))
+                    or (k == "ps5" and any(s in subprod_norm for s in ["ps5", "playstation 5", "play 5"]))
+                    or (k == "ps4" and any(s in subprod_norm for s in ["ps4", "playstation 4", "play 4"]))
                 ):
                     return False
             return True

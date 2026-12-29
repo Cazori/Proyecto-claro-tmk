@@ -89,6 +89,38 @@ def test_chat_returns_immediate_message_when_inventory_is_empty():
     ai_mock.assert_not_called()
 
 
+def test_ps5_does_not_false_match_xbox_and_matches_playstation_5():
+    df = pd.DataFrame(
+        [
+            {
+                "Material": "7088881",
+                "Subproducto": "CONSOLA XBOX SERIES S 512GB BLANCO",
+                "categoria": "CONSOLA",
+                "marca": "Microsoft",
+                "modelo_limpio": "CONSOLA XBOX SERIES S 512GB BLANCO",
+                "especificaciones": "512GB",
+                "CantDisponible": 3,
+                "Precio Cuotas": 1500000,
+            },
+            {
+                "Material": "7088882",
+                "Subproducto": "CONSOLA PLAYSTATION 5 SLIM 1TB SONY",
+                "categoria": "CONSOLA",
+                "marca": "Sony",
+                "modelo_limpio": "CONSOLA PLAYSTATION 5 SLIM 1TB SONY",
+                "especificaciones": "1TB",
+                "CantDisponible": 2,
+                "Precio Cuotas": 2800000,
+            },
+        ]
+    )
+    ps5_matches = InventoryService.filter_inventory(df, ["ps5"])
+    assert set(ps5_matches["Material"].tolist()) == {"7088882"}
+
+    consola_matches = InventoryService.filter_inventory(df, ["consola"])
+    assert set(consola_matches["Material"].tolist()) == {"7088881", "7088882"}
+
+
 def test_chat_returns_immediate_message_when_all_stock_is_zero():
     zero_stock_df = pd.DataFrame(
         [
