@@ -2,10 +2,9 @@ name: Sync Notus Inventory
 
 on:
   workflow_dispatch:
-  # PAUSADO (2026-12-28): cambio de contraseña pendiente en Notus para evitar bloqueo de cuenta.
-  # schedule:
-  #   # Every 2 hours at :15 (off-peak minute) from 7:15 AM to 9:15 PM America/Bogota (UTC-5)
-  #   - cron: '15 12,14,16,18,20,22,0,2 * * *'
+  schedule:
+    # Every 2 hours at :15 (off-peak minute) from 7:15 AM to 9:15 PM America/Bogota (UTC-5)
+    - cron: '15 12,14,16,18,20,22,0,2 * * *'
 
 permissions:
   actions: write
@@ -13,9 +12,6 @@ permissions:
 
 jobs:
   sync:
-    # PAUSADO (2026-12-28): bloquea también los disparos de cron-job.org (workflow_dispatch)
-    # hasta que se actualice NOTUS_PASSWORD en GitHub Secrets. Quitar `if: false` para reactivar.
-    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
