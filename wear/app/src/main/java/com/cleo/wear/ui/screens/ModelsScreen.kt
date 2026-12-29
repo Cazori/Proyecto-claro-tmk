@@ -54,7 +54,7 @@ fun ModelsScreen(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = "${products.size} resultados",
+                        text = if (products.size == 1) "1 resultado" else "${products.size} resultados",
                         color = CleoColors.TextMuted,
                         fontSize = 10.sp,
                     )
@@ -72,11 +72,16 @@ fun ModelsScreen(
                 }
             } else {
                 items(products, key = { it.material }) { product ->
+                    val isOutOfStock = product.stock != null && product.stock <= 0
                     Card(
                         onClick = { onProductSelected(product.material) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, CleoColors.Border, RoundedCornerShape(18.dp)),
+                            .border(
+                                1.dp,
+                                if (isOutOfStock) CleoColors.StockZeroBg else CleoColors.Border,
+                                RoundedCornerShape(18.dp),
+                            ),
                         shape = RoundedCornerShape(18.dp),
                         backgroundPainter = CardDefaults.cardBackgroundPainter(
                             startBackgroundColor = CleoColors.Surface,
@@ -86,7 +91,7 @@ fun ModelsScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = product.subproducto,
-                                color = CleoColors.TextPrimary,
+                                color = if (isOutOfStock) CleoColors.TextSecondary else CleoColors.TextPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -96,9 +101,10 @@ fun ModelsScreen(
                                 text = listOfNotNull(
                                     product.marca,
                                     product.pulgadas,
+                                    product.stock?.let { if (it <= 0) "Agotado" else "$it uds" },
                                     "ID ${product.material}",
                                 ).joinToString(" · "),
-                                color = CleoColors.TextMuted,
+                                color = if (isOutOfStock) CleoColors.StockZeroFg else CleoColors.TextMuted,
                                 fontSize = 10.sp,
                             )
                         }

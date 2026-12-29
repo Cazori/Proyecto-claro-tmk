@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -39,9 +43,13 @@ fun FilterScreen(
 ) {
     val listState = rememberScalingLazyListState()
     val haptics = LocalHapticFeedback.current
+    var lastCenterIndex by remember { mutableIntStateOf(listState.centerItemIndex) }
 
     LaunchedEffect(listState.centerItemIndex) {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (listState.centerItemIndex != lastCenterIndex) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        lastCenterIndex = listState.centerItemIndex
     }
 
     WatchScaffold(listState = listState) {
@@ -73,7 +81,7 @@ fun FilterScreen(
             item {
                 FilterOptionCard(
                     title = "Todos",
-                    subtitle = "$totalCount equipos",
+                    subtitle = if (totalCount == 1) "1 equipo" else "$totalCount equipos",
                     highlighted = true,
                     onClick = onSelectAll,
                 )
@@ -82,7 +90,7 @@ fun FilterScreen(
             item {
                 FilterOptionCard(
                     title = "Por marca",
-                    subtitle = "$brandCount marcas",
+                    subtitle = if (brandCount == 1) "1 marca" else "$brandCount marcas",
                     highlighted = false,
                     onClick = onSelectBrand,
                 )
@@ -92,7 +100,7 @@ fun FilterScreen(
                 item {
                     FilterOptionCard(
                         title = "Por pulgadas",
-                        subtitle = "$sizeCount tamaños",
+                        subtitle = if (sizeCount == 1) "1 tamaño" else "$sizeCount tamaños",
                         highlighted = false,
                         onClick = onSelectSize,
                     )

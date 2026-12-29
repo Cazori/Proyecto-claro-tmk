@@ -19,6 +19,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class CleoApiClient(
@@ -29,6 +32,30 @@ class CleoApiClient(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    private val copFormat = DecimalFormat(
+        "#,##0",
+        DecimalFormatSymbols(Locale("es", "CO")).apply {
+            groupingSeparator = '.'
+            decimalSeparator = ','
+        },
+    )
+
+    private fun formatCop(value: Number): String = "$ ${copFormat.format(value)}"
+
+    private fun formatPrice(el: JsonElement?): String? {
+        if (el !is JsonPrimitive) return null
+        val raw = el.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            ?: return null
+        val numeric = raw.toDoubleOrNull()
+        if (numeric != null) {
+            return if (numeric > 0.0) formatCop(numeric.toLong()) else null
+        }
+        return raw.takeIf { it != "-" && it != "0" }
+    }
+
+    private fun normalizeMaterialId(id: String): String =
+        id.trim().trimStart('0').ifEmpty { id.trim() }
 
     private fun getString(path: String, query: Map<String, String> = emptyMap()): String {
         val urlBuilder = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}".toHttpUrl().newBuilder()
@@ -59,8 +86,19 @@ class CleoApiClient(
         if (!error.isNullOrBlank()) throw IOException(error)
 
         val subproducto = obj.stringValue("Subproducto") ?: obj.stringValue("modelo_limpio") ?: materialId
-        val marca = obj.stringValue("marca")?.takeIf { it.isNotBlank() } ?: "Sin marca"
-        val modelo = obj.stringValue("modelo_limpio")?.takeIf { it.isNotBlank() } ?: subproducto
+        val marca = obj.stringValue("marca")
+            ?.takeIf { it.isNotBlank() && it != "-" && !it.equals("N/A", ignoreCase = true) }
+            ?: "Sin marca"
+        val modelo = obj.stringValue("modelo_limpio")?.takeIf { it.isNotBlank() && it != "-" } ?: subproducto
+        val specs = obj.stringValue("especificaciones")
+            ?.takeIf { it.isNotBlank() && it != "-" && !it.equals("N/A", ignoreCase = true) }
+        val price = formatPrice(obj["Precio Cuotas"])
+            ?: formatPrice(obj["Precio Contado"])
+            ?: formatPrice(obj["price"])
+            ?: formatPrice(obj["precio"])
+        val stock = obj.intValue("CantDisponible")
+            ?: obj.intValue("stock")
+            ?: obj.intValue("Stock")
 
         ProductDetail(
             material = obj.stringValue("Material") ?: materialId,
@@ -68,45 +106,66 @@ class CleoApiClient(
             categoria = obj.stringValue("categoria") ?: "OTROS",
             marca = marca,
             modeloLimpio = modelo,
-            price = obj.stringValue("price") ?: obj.stringValue("precio"),
-            stock = obj.intValue("stock") ?: obj.intValue("Stock"),
-            especificaciones = obj.stringValue("especificaciones"),
+            price = price,
+            stock = stock,
+            especificaciones = specs,
         )
     }
 
-    suspend fun fetchQuotasForMaterial(materialId: String): List<QuotaPlan> = withContext(Dispatchers.IO) {
+    suspend fun fetchAllQuotas(): Map<String, List<QuotaPlan>> = withContext(Dispatchers.IO) {
         val body = getString("quotas")
         val root = json.parseToJsonElement(body)
-        if (root !is JsonObject) return@withContext emptyList()
-        val entry = root[materialId] ?: root.entries.firstOrNull { it.key.trim() == materialId.trim() }?.value
-            ?: return@withContext emptyList()
-        parseQuotaPlans(entry)
+        if (root !is JsonObject) return@withContext emptyMap()
+        root.entries.associate { (key, value) ->
+            key.trim() to parseQuotaPlans(value)
+        }
+    }
+
+    suspend fun fetchQuotasForMaterial(materialId: String): List<QuotaPlan> = withContext(Dispatchers.IO) {
+        val all = fetchAllQuotas()
+        lookupQuotaPlans(all, materialId)
+    }
+
+    fun lookupQuotaPlans(quotas: Map<String, List<QuotaPlan>>, materialId: String): List<QuotaPlan> {
+        val trimmed = materialId.trim()
+        val norm = normalizeMaterialId(trimmed)
+        return quotas[trimmed]
+            ?: quotas[norm]
+            ?: quotas.entries.firstOrNull { normalizeMaterialId(it.key) == norm }?.value
+            ?: emptyList()
     }
 
     private fun parseQuotaPlans(element: JsonElement): List<QuotaPlan> {
         return when (element) {
-            is JsonObject -> element.entries.map { (key, value) ->
-                when (value) {
-                    is JsonPrimitive -> QuotaPlan(label = key.uppercase(), value = value.content)
-                    is JsonObject -> {
-                        val amount = value.stringValue("valor")
-                            ?: value.stringValue("cuota")
-                            ?: value.stringValue("amount")
-                            ?: value.entries.joinToString(" · ") { "${it.key}: ${it.value.asPlainText()}" }
-                        val note = value.stringValue("tasa") ?: value.stringValue("nota") ?: value.stringValue("interes")
-                        QuotaPlan(label = key.uppercase(), value = amount, note = note)
+            is JsonObject -> element.entries
+                .sortedWith(compareBy({ it.key.trim().toIntOrNull() ?: Int.MAX_VALUE }, { it.key }))
+                .map { (key, value) ->
+                    val months = key.trim().toIntOrNull()
+                    val label = if (months != null) "$months CUOTAS" else key.uppercase()
+                    when (value) {
+                        is JsonPrimitive -> {
+                            val formatted = formatPrice(value) ?: value.content
+                            QuotaPlan(label = label, value = formatted)
+                        }
+                        is JsonObject -> {
+                            val amount = formatPrice(value["valor"])
+                                ?: formatPrice(value["cuota"])
+                                ?: formatPrice(value["amount"])
+                                ?: value.entries.joinToString(" · ") { "${it.key}: ${it.value.asPlainText()}" }
+                            val note = value.stringValue("tasa") ?: value.stringValue("nota") ?: value.stringValue("interes")
+                            QuotaPlan(label = label, value = amount, note = note)
+                        }
+                        else -> QuotaPlan(label = label, value = value.asPlainText())
                     }
-                    else -> QuotaPlan(label = key.uppercase(), value = value.asPlainText())
                 }
-            }
             is JsonArray -> element.mapIndexed { idx, item ->
                 if (item is JsonObject) {
                     val label = item.stringValue("plazo")
                         ?: item.stringValue("cuotas")?.let { "$it CUOTAS" }
                         ?: "PLAN ${idx + 1}"
-                    val value = item.stringValue("valor")
-                        ?: item.stringValue("cuota")
-                        ?: item.stringValue("amount")
+                    val value = formatPrice(item["valor"])
+                        ?: formatPrice(item["cuota"])
+                        ?: formatPrice(item["amount"])
                         ?: item.toString()
                     val note = item.stringValue("tasa") ?: item.stringValue("interes") ?: item.stringValue("nota")
                     QuotaPlan(label = label, value = value, note = note)
@@ -114,7 +173,7 @@ class CleoApiClient(
                     QuotaPlan(label = "PLAN ${idx + 1}", value = item.asPlainText())
                 }
             }
-            is JsonPrimitive -> listOf(QuotaPlan(label = "CUOTAS", value = element.content))
+            is JsonPrimitive -> listOf(QuotaPlan(label = "CUOTAS", value = formatPrice(element) ?: element.content))
         }
     }
 

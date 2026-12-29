@@ -20,6 +20,8 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.material.Card
 import androidx.wear.compose.material.CardDefaults
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Text
 import com.cleo.wear.data.model.QuotaPlan
@@ -32,6 +34,7 @@ fun QuotasScreen(
     plans: List<QuotaPlan>,
     isLoading: Boolean,
     error: String?,
+    onRetry: () -> Unit,
 ) {
     val listState = rememberScalingLazyListState()
 
@@ -63,6 +66,13 @@ fun QuotasScreen(
                         color = CleoColors.AccentSoft,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
+                    )
+                }
+                item {
+                    Chip(
+                        onClick = onRetry,
+                        label = { Text("Reintentar") },
+                        colors = ChipDefaults.primaryChipColors(backgroundColor = CleoColors.Accent),
                     )
                 }
             } else if (plans.isEmpty()) {

@@ -1,6 +1,7 @@
 package com.cleo.wear.ui.screens
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -43,11 +48,13 @@ fun CategoriesScreen(
 ) {
     val listState = rememberScalingLazyListState()
     val haptics = LocalHapticFeedback.current
+    var lastCenterIndex by remember { mutableIntStateOf(listState.centerItemIndex) }
 
     LaunchedEffect(listState.centerItemIndex) {
-        if (categories.isNotEmpty()) {
+        if (categories.isNotEmpty() && listState.centerItemIndex != lastCenterIndex) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
+        lastCenterIndex = listState.centerItemIndex
     }
 
     WatchScaffold(listState = listState) {
@@ -60,7 +67,10 @@ fun CategoriesScreen(
             rotaryScrollableBehavior = RotaryScrollableDefaults.snapBehavior(listState),
         ) {
             item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.clickable(enabled = !isLoading, onClick = onRetry),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = "CLEO WEAR",
                         color = CleoColors.TextMuted,
@@ -69,8 +79,8 @@ fun CategoriesScreen(
                         letterSpacing = 1.sp,
                     )
                     Text(
-                        text = syncLabel,
-                        color = CleoColors.StockOkFg,
+                        text = if (error != null && categories.isNotEmpty()) "$syncLabel · Offline" else syncLabel,
+                        color = if (error != null && categories.isNotEmpty()) CleoColors.AccentSoft else CleoColors.StockOkFg,
                         fontSize = 10.sp,
                     )
                 }
@@ -130,7 +140,7 @@ fun CategoriesScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Text(
-                                text = "${item.count} equipos",
+                                text = if (item.count == 1) "1 equipo" else "${item.count} equipos",
                                 color = if (isCentered) CleoColors.AccentSoft else CleoColors.TextMuted,
                                 fontSize = 11.sp,
                             )

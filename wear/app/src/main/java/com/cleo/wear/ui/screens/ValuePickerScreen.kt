@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,11 +42,13 @@ fun ValuePickerScreen(
 ) {
     val listState = rememberScalingLazyListState()
     val haptics = LocalHapticFeedback.current
+    var lastCenterIndex by remember { mutableIntStateOf(listState.centerItemIndex) }
 
     LaunchedEffect(listState.centerItemIndex) {
-        if (options.isNotEmpty()) {
+        if (options.isNotEmpty() && listState.centerItemIndex != lastCenterIndex) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
+        lastCenterIndex = listState.centerItemIndex
     }
 
     WatchScaffold(listState = listState) {
@@ -100,7 +106,7 @@ fun ValuePickerScreen(
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = "${option.count} modelos",
+                            text = if (option.count == 1) "1 modelo" else "${option.count} modelos",
                             color = if (isCentered) CleoColors.AccentSoft else CleoColors.TextMuted,
                             fontSize = 11.sp,
                         )

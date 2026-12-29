@@ -15,6 +15,7 @@ class CatalogRepository(
 ) {
     private var memoryCatalog: CachedCatalog? = null
     private val detailCache = mutableMapOf<String, ProductDetail>()
+    private var quotasCache: Map<String, List<QuotaPlan>>? = null
 
     fun getCachedCatalog(): CachedCatalog? = memoryCatalog ?: cache.load()?.also { memoryCatalog = it }
 
@@ -23,23 +24,34 @@ class CatalogRepository(
         val meta = api.fetchMetadata()
         val remoteStamp = meta.lastUpdate
 
-        if (!force && local != null && !remoteStamp.isNullOrBlank() && local.lastUpdate == remoteStamp) {
+        if (
+            !force &&
+            local != null &&
+            local.schemaVersion == CachedCatalog.CURRENT_SCHEMA_VERSION &&
+            !remoteStamp.isNullOrBlank() &&
+            local.lastUpdate == remoteStamp
+        ) {
             return local
         }
 
         val raw = api.fetchAllProducts()
         val mapped = raw.map { dto ->
             val cat = dto.categoria.trim().uppercase().ifBlank { "OTROS" }
+            val resolvedBrand = dto.marca
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && it != "-" && !it.equals("N/A", ignoreCase = true) }
+                ?: InchExtractor.inferBrand(dto.subproducto)
             ProductSummary(
                 material = dto.material.trim(),
                 subproducto = dto.subproducto.trim(),
                 categoria = cat,
-                marca = InchExtractor.inferBrand(dto.subproducto),
+                marca = resolvedBrand,
                 pulgadas = if (InchExtractor.isTvCategory(cat)) {
                     InchExtractor.extractInches(dto.subproducto)
                 } else {
                     null
                 },
+                stock = dto.stock,
             )
         }
 
@@ -47,10 +59,12 @@ class CatalogRepository(
             lastUpdate = remoteStamp,
             syncedAtMillis = System.currentTimeMillis(),
             products = mapped,
+            schemaVersion = CachedCatalog.CURRENT_SCHEMA_VERSION,
         )
         cache.save(updated)
         memoryCatalog = updated
         detailCache.clear()
+        quotasCache = null
         return updated
     }
 
@@ -59,7 +73,7 @@ class CatalogRepository(
             .groupingBy { it.categoria }
             .eachCount()
             .entries
-            .sortedByDescending { it.value }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .map { FacetCount(it.key, it.value) }
 
     fun getBrandsForCategory(catalog: CachedCatalog, category: String): List<FacetCount> =
@@ -68,7 +82,11 @@ class CatalogRepository(
             .groupingBy { it.marca }
             .eachCount()
             .entries
-            .sortedByDescending { it.value }
+            .sortedWith(
+                compareBy<Map.Entry<String, Int>> { it.key.equals("Otras", ignoreCase = true) }
+                    .thenByDescending { it.value }
+                    .thenBy { it.key },
+            )
             .map { FacetCount(it.key, it.value) }
 
     fun getSizesForCategory(catalog: CachedCatalog, category: String): List<FacetCount> =
@@ -102,6 +120,8 @@ class CatalogRepository(
         return detail
     }
 
-    suspend fun getQuotas(materialId: String): List<QuotaPlan> =
-        api.fetchQuotasForMaterial(materialId)
+    suspend fun getQuotas(materialId: String): List<QuotaPlan> {
+        val map = quotasCache ?: api.fetchAllQuotas().also { quotasCache = it }
+        return api.lookupQuotaPlans(map, materialId)
+    }
 }

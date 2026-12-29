@@ -95,17 +95,23 @@ async def all_products():
         if df is None or df.empty:
             return []
             
-        # Select only necessary columns to keep payload small
-        lean_df = df[['Material', 'Subproducto', 'categoria']].copy()
+        # Keep base fields backwards-compatible and include optional metadata for Wear OS / UI
+        base_cols = [c for c in ['Material', 'Subproducto', 'categoria', 'marca', 'CantDisponible'] if c in df.columns]
+        lean_df = df[base_cols].copy()
         lean_df = lean_df.drop_duplicates(subset=["Material"], keep="first")
-        
+
         records = []
         for _, row in lean_df.iterrows():
-            records.append({
+            rec = {
                 "Material": str(row['Material']),
                 "Subproducto": str(row['Subproducto']),
-                "categoria": str(row['categoria'])
-            })
+                "categoria": str(row['categoria']),
+            }
+            if 'marca' in lean_df.columns and not pd.isna(row['marca']):
+                rec["marca"] = str(row['marca'])
+            if 'CantDisponible' in lean_df.columns and not pd.isna(row['CantDisponible']):
+                rec["CantDisponible"] = int(float(row['CantDisponible']))
+            records.append(rec)
         return records
     except Exception as e:
         print(f"Error fetching all products: {e}")

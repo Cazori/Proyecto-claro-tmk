@@ -36,6 +36,7 @@ fun ProductDetailScreen(
     detail: ProductDetail?,
     isLoading: Boolean,
     error: String?,
+    onRetry: () -> Unit,
     onOpenQuotas: (String) -> Unit,
 ) {
     val listState = rememberScalingLazyListState()
@@ -58,6 +59,13 @@ fun ProductDetailScreen(
                         color = CleoColors.AccentSoft,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
+                    )
+                }
+                item {
+                    Chip(
+                        onClick = onRetry,
+                        label = { Text("Reintentar") },
+                        colors = ChipDefaults.primaryChipColors(backgroundColor = CleoColors.Accent),
                     )
                 }
             } else if (detail != null) {
@@ -93,8 +101,14 @@ fun ProductDetailScreen(
                 }
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val hasStock = (detail.stock ?: 0) > 0
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                        val stock = detail.stock
+                        val hasStock = (stock ?: 0) > 0
+                        val stockLabel = when {
+                            stock == null -> "Stock: ?"
+                            stock <= 0 -> "Agotado (0)"
+                            else -> "Stock: $stock"
+                        }
                         Box(
                             modifier = Modifier
                                 .background(
@@ -104,7 +118,7 @@ fun ProductDetailScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "Stock: ${detail.stock ?: "?"}",
+                                text = stockLabel,
                                 color = if (hasStock) CleoColors.StockOkFg else CleoColors.StockZeroFg,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,

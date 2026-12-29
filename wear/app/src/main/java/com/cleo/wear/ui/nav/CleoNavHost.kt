@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -160,8 +161,9 @@ fun CleoNavHost(repository: CatalogRepository) {
             var detail by remember(materialId) { mutableStateOf<ProductDetail?>(null) }
             var loading by remember(materialId) { mutableStateOf(true) }
             var error by remember(materialId) { mutableStateOf<String?>(null) }
+            var retryTick by remember(materialId) { mutableIntStateOf(0) }
 
-            LaunchedEffect(materialId) {
+            LaunchedEffect(materialId, retryTick) {
                 loading = true
                 error = null
                 runCatching { repository.getProductDetail(materialId) }
@@ -174,6 +176,7 @@ fun CleoNavHost(repository: CatalogRepository) {
                 detail = detail,
                 isLoading = loading,
                 error = error,
+                onRetry = { retryTick++ },
                 onOpenQuotas = { id ->
                     navController.navigate("quotas/${Uri.encode(id)}")
                 },
@@ -185,8 +188,9 @@ fun CleoNavHost(repository: CatalogRepository) {
             var plans by remember(materialId) { mutableStateOf<List<QuotaPlan>>(emptyList()) }
             var loading by remember(materialId) { mutableStateOf(true) }
             var error by remember(materialId) { mutableStateOf<String?>(null) }
+            var retryTick by remember(materialId) { mutableIntStateOf(0) }
 
-            LaunchedEffect(materialId) {
+            LaunchedEffect(materialId, retryTick) {
                 loading = true
                 error = null
                 runCatching { repository.getQuotas(materialId) }
@@ -200,6 +204,7 @@ fun CleoNavHost(repository: CatalogRepository) {
                 plans = plans,
                 isLoading = loading,
                 error = error,
+                onRetry = { retryTick++ },
             )
         }
     }

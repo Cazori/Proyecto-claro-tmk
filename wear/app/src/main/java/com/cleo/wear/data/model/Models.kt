@@ -14,6 +14,8 @@ data class ProductSummaryDto(
     @SerialName("Material") val material: String,
     @SerialName("Subproducto") val subproducto: String,
     val categoria: String = "OTROS",
+    val marca: String? = null,
+    @SerialName("CantDisponible") val stock: Int? = null,
 )
 
 @Serializable
@@ -23,6 +25,7 @@ data class ProductSummary(
     val categoria: String,
     val marca: String,
     val pulgadas: String?,
+    val stock: Int? = null,
 )
 
 @Serializable
@@ -49,7 +52,12 @@ data class CachedCatalog(
     val lastUpdate: String?,
     val syncedAtMillis: Long,
     val products: List<ProductSummary>,
-)
+    val schemaVersion: Int = 1,
+) {
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 2
+    }
+}
 
 data class FacetCount(
     val value: String,

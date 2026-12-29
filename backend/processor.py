@@ -334,7 +334,7 @@ def _infer_tech_category(subproducto: str) -> str:
         return "PORTATIL"
     if re.search(r"\b(TB|TBL|TBLT|TAB|TABLT|TMPD|T MPD|IPAD|MATEPAD)\b", s) or s.startswith("T MPD "):
         return "TABLET"
-    if re.search(r"\b(SMRTWTCH|SMRTW|SMRWT|SMRT|WATCH|SMTWTCH|BAND)\b", s):
+    if re.search(r"\b(SMRTWTCH\d*|SMRTWT|SMRTW|SMRWT|SMRT|WATCH|SMTWTCH\d*|BAND)\b", s):
         return "SMARTWATCH"
     if re.search(r"\b(PTNT|PTNTA|PTNETA|PATINET|PATINETA|SCOOTER)\b", s):
         return "PATINETA"
