@@ -14,6 +14,7 @@ CATEGORY_GROUPS = (
     {"reloj", "relojes", "sw", "smartwatch", "watch"},
     {"ptn", "patineta", "patinetas", "scooter", "scooters"},
     {"aud", "audifono", "audifonos", "auricular", "auriculares", "cascos", "buds"},
+    {"consola", "consolas", "playstation", "ps4", "ps5", "xbox", "nintendo"},
 )
 
 CATEGORIA_ALIASES = {
@@ -58,10 +59,23 @@ class InventoryService:
         return await get_latest_inventory()
 
     @staticmethod
+    def filter_available_stock(df: pd.DataFrame) -> pd.DataFrame:
+        """Returns only rows with positive available stock (CantDisponible > 0)."""
+        if df is None or df.empty:
+            return pd.DataFrame() if df is None else df.iloc[0:0]
+        if "CantDisponible" not in df.columns:
+            return df
+        stock_series = pd.to_numeric(df["CantDisponible"], errors="coerce").fillna(0)
+        return df[stock_series > 0]
+
+    @staticmethod
     def filter_inventory(df: pd.DataFrame, valid_keywords: list) -> pd.DataFrame:
         """Filters the inventory based on keywords."""
-        if not valid_keywords:
+        if df is None or df.empty or not valid_keywords:
             return pd.DataFrame()
+        df = InventoryService.filter_available_stock(df)
+        if df.empty:
+            return df
 
         def matches_keywords(row):
             categoria_norm = normalize_str(row.get("categoria", ""))
@@ -96,7 +110,19 @@ class InventoryService:
     @staticmethod
     def apply_intent_filters(df: pd.DataFrame, intent: dict) -> pd.DataFrame:
         """Applies filters based on AI-analyzed intent."""
-        results = df.copy()
+        if df is None or df.empty or not isinstance(intent, dict):
+            return pd.DataFrame() if df is None else df.iloc[0:0]
+
+        has_any_filter = any(
+            bool(intent.get(field)) for field in ("categoria", "marca", "modelo")
+        )
+        if not has_any_filter:
+            log_debug("AI PATH: Intención vacía (sin filtros); devolviendo 0 resultados.")
+            return df.iloc[0:0]
+
+        results = InventoryService.filter_available_stock(df).copy()
+        if results.empty:
+            return results
 
         if intent.get("categoria"):
             cat_raw = normalize_str(intent["categoria"])
@@ -273,7 +299,7 @@ class InventoryService:
 
         return inventory_context
 
-    EMPTY_RESPONSE = "No encontré equipos con esa descripción en Bogotá. ¿Deseas buscar otra categoría?"
+    EMPTY_RESPONSE = "No se encontraron resultados ni unidades disponibles para esa consulta en Bogotá. ¿Deseas buscar otro equipo o categoría?"
 
     @staticmethod
     async def render_inventory_markdown(results: pd.DataFrame, new_materials: set = None) -> str:

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from config import SYNONYMS, STORAGE_DIR
 from utils import log_debug, normalize_str
 from services.ai_service import ai_service
-from services.inventory_service import inventory_service
+from services.inventory_service import inventory_service, CATEGORIA_ALIASES
 
 router = APIRouter()
 
@@ -68,8 +68,8 @@ def extract_search_keywords(query: str) -> list[str]:
         query_clean = query_clean.replace(unit, '"')
     query_clean = query_clean.replace("ram", "g").replace("gb", "g")
 
-    # Separar letras y números pegados (ej: tv55 -> tv 55)
-    query_clean = re.sub(r'(\b[a-zA-Z]+)(\d+)\b', r'\1 \2', query_clean)
+    # Separar letras y números pegados (ej: tv55 -> tv 55), preservando modelos como ps4/ps5
+    query_clean = re.sub(r'\b(?!ps[45]\b)([a-zA-Z]+)(\d+)\b', r'\1 \2', query_clean)
 
     raw_keywords = query_clean.split()
     stop_words = {"de", "con", "el", "la", "los", "las", "un", "una", "en", "para", "por"}
@@ -104,11 +104,26 @@ def extract_search_keywords(query: str) -> list[str]:
     return valid_keywords
 
 
+def _is_direct_catalog_lookup(valid_keywords: list[str]) -> bool:
+    """True when the query is a short, direct product/category/brand lookup that
+    does not need LLM intent parsing if deterministic filtering found 0 matches."""
+    if not valid_keywords or len(valid_keywords) > 2:
+        return False
+    return any(
+        k in CATEGORIA_ALIASES or k in SYNONYMS or k in SYNONYMS.values()
+        for k in valid_keywords
+    )
+
+
 @router.get("/chat")
 async def chat(query: str):
     df = await inventory_service.get_latest_inventory_df()
-    if df is None:
-        return {"response": "Sube un inventario PDF para comenzar."}
+    if df is None or df.empty:
+        return {"response": "No hay inventario disponible en este momento. Sube un inventario para comenzar."}
+
+    available_df = inventory_service.filter_available_stock(df)
+    if available_df.empty:
+        return {"response": "En este momento no hay unidades disponibles en el inventario de Bogotá."}
 
     log_debug(f"QUERY RECIBIDA (Original): {query}")
 
@@ -120,24 +135,27 @@ async def chat(query: str):
     
     # 1. Fast Path: Keyword matching
     if valid_keywords:
-        direct_matches = inventory_service.filter_inventory(df, valid_keywords)
+        direct_matches = inventory_service.filter_inventory(available_df, valid_keywords)
         if 0 < len(direct_matches) < 100:
             log_debug(f"FAST PATH: {len(direct_matches)} coincidencias directas.")
             results = direct_matches
             fast_path_used = True
+        elif len(direct_matches) == 0 and _is_direct_catalog_lookup(valid_keywords):
+            log_debug("FAST PATH VACÍO: Consulta directa sin existencias; omitiendo AI Path.")
+            return {"response": inventory_service.EMPTY_RESPONSE}
 
-    # 2. AI Path: Intent analysis
+    # 2. AI Path: Intent analysis (only for natural-language or broad queries, bounded by timeout)
     if not fast_path_used:
         log_debug("AI PATH: Analizando intención de búsqueda...")
         intent = await ai_service.analyze_intent(query)
         log_debug(f"Intención: {intent}")
-        results = inventory_service.apply_intent_filters(df, intent)
+        results = inventory_service.apply_intent_filters(available_df, intent)
         log_debug(f"AI PATH: {len(results)} resultados encontrados.")
 
         # Fallback if AI filtering fails but we have keywords
         if results.empty and valid_keywords:
             log_debug("AI PATH VACÍO: Aplicando fallback a palabras clave.")
-            results = inventory_service.filter_inventory(df, valid_keywords)
+            results = inventory_service.filter_inventory(available_df, valid_keywords)
             log_debug(f"Fallback: {len(results)} resultados.")
 
     # 3. Render final response deterministically (no LLM for the result table).

@@ -64,9 +64,17 @@ export const chatService = {
         return parseApiResponse(response);
     },
 
-    async sendMessage(query) {
-        const response = await fetch(`${BASE_URL}/chat?query=${encodeURIComponent(query)}`);
-        return parseApiResponse(response);
+    async sendMessage(query, timeoutMs = 20000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch(`${BASE_URL}/chat?query=${encodeURIComponent(query)}`, {
+                signal: controller.signal
+            });
+            return await parseApiResponse(response);
+        } finally {
+            clearTimeout(timer);
+        }
     },
 
     async uploadInventory(file) {

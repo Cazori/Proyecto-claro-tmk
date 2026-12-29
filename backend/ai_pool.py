@@ -137,7 +137,7 @@ class GroqProvider(AIProvider):
             }
             
             try:
-                async with httpx.AsyncClient(timeout=30.0) as client:
+                async with httpx.AsyncClient(timeout=10.0) as client:
                     response = await client.post(
                         f"{self.base_url}/chat/completions",
                         headers=headers,
@@ -387,10 +387,10 @@ class AIPool:
         else:  # FALLBACK — try in list order, skipping excluded
             return available[0]
     
-    async def generate(self, prompt: str, max_retries: int = None) -> str:
+    async def generate(self, prompt: str, max_retries: int = None, per_provider_timeout: float = 15.0) -> str:
         """
         Generate response using AI pool with automatic fallback.
-        Tries each provider at most once per call; skips providers on 429.
+        Tries each provider at most once per call; skips providers on 429 or timeout.
         """
         if max_retries is None:
             max_retries = len(self.providers)
@@ -407,10 +407,17 @@ class AIPool:
             
             try:
                 print(f"🤖 Trying {provider.name}...")
-                response = await provider.generate(prompt)
+                response = await asyncio.wait_for(
+                    provider.generate(prompt),
+                    timeout=per_provider_timeout,
+                )
                 self._save_stats()
                 return response
                 
+            except asyncio.TimeoutError:
+                last_error = f"{provider.name} timed out after {per_provider_timeout}s"
+                print(f"⏱️  {last_error}")
+                continue
             except Exception as e:
                 last_error = str(e)
                 print(f"⚠️  {provider.name} failed: {last_error}")

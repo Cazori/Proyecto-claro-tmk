@@ -1,3 +1,4 @@
+import asyncio
 import json
 from config import get_ai_pool
 
@@ -11,8 +12,8 @@ class AIService:
         return await pool.generate(prompt)
 
     @staticmethod
-    async def analyze_intent(query: str) -> dict:
-        """Analyzes the user's search intent."""
+    async def analyze_intent(query: str, timeout: float = 8.0) -> dict:
+        """Analyzes the user's search intent with a hard timeout so /chat never hangs."""
         intent_prompt = f"""
         Eres un experto en clasificar intenciones de búsqueda para un inventario de tecnología.
         
@@ -51,12 +52,17 @@ class AIService:
         try:
             pool = get_ai_pool()
             if pool:
-                response_text = await pool.generate(intent_prompt)
+                response_text = await asyncio.wait_for(
+                    pool.generate(intent_prompt, per_provider_timeout=5.0),
+                    timeout=timeout,
+                )
                 if "```json" in response_text:
                     response_text = response_text.split("```json")[1].split("```")[0].strip()
                 elif "```" in response_text:
                     response_text = response_text.split("```")[1].split("```")[0].strip()
                 return json.loads(response_text)
+        except asyncio.TimeoutError:
+            print(f"Timeout AIService.analyze_intent ({timeout}s) para query: {query}")
         except Exception as e:
             print(f"Error AIService.analyze_intent: {e}")
         
