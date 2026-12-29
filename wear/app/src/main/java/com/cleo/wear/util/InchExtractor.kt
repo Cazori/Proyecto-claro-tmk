@@ -2,7 +2,7 @@ package com.cleo.wear.util
 
 object InchExtractor {
     private val inchPatterns = listOf(
-        Regex("""(?i)\b([2-9]\d)\s*(?:["”'`]|pulg(?:adas?)?|in(?:ch(?:es)?)?)\b"""),
+        Regex("""(?i)\b([2-9]\d)\s*(?:["”'`]|(?:pulg(?:adas?)?|in(?:ch(?:es)?)?)\b)"""),
         Regex("""(?i)\bTV\s+([2-9]\d)\b"""),
     )
 

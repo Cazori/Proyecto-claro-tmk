@@ -26,8 +26,8 @@ class CleoApiClient(
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
 ) {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     private fun getString(path: String, query: Map<String, String> = emptyMap()): String {

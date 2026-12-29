@@ -1,6 +1,6 @@
 package com.cleo.wear.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +47,7 @@ fun ProductDetailScreen(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            rotaryScrollableBehavior = RotaryScrollableDefaults.flingBehavior(listState),
+            rotaryScrollableBehavior = RotaryScrollableDefaults.behavior(listState),
         ) {
             if (isLoading && detail == null) {
                 item { CircularProgressIndicator(indicatorColor = CleoColors.Accent) }
@@ -129,13 +129,14 @@ fun ProductDetailScreen(
                         Card(
                             onClick = {},
                             enabled = false,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, CleoColors.Border, RoundedCornerShape(16.dp)),
                             shape = RoundedCornerShape(16.dp),
                             backgroundPainter = CardDefaults.cardBackgroundPainter(
                                 startBackgroundColor = CleoColors.Surface,
                                 endBackgroundColor = CleoColors.Surface,
                             ),
-                            border = BorderStroke(1.dp, CleoColors.Border),
                         ) {
                             Column {
                                 Text(

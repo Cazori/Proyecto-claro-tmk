@@ -1,6 +1,6 @@
 package com.cleo.wear.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -111,15 +111,17 @@ private fun FilterOptionCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = if (highlighted) 2.dp else 1.dp,
+                color = if (highlighted) CleoColors.Accent else CleoColors.Border,
+                shape = RoundedCornerShape(24.dp),
+            ),
         shape = RoundedCornerShape(24.dp),
         backgroundPainter = CardDefaults.cardBackgroundPainter(
             startBackgroundColor = if (highlighted) CleoColors.SurfaceActive else CleoColors.Surface,
             endBackgroundColor = if (highlighted) CleoColors.SurfaceActive else CleoColors.Surface,
-        ),
-        border = BorderStroke(
-            width = if (highlighted) 2.dp else 1.dp,
-            color = if (highlighted) CleoColors.Accent else CleoColors.Border,
         ),
     ) {
         Column(

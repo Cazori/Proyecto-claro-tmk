@@ -1,6 +1,6 @@
 package com.cleo.wear.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,15 +75,17 @@ fun ValuePickerScreen(
                 val isCentered = idx + 1 == listState.centerItemIndex
                 Card(
                     onClick = { onSelected(option.value) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = if (isCentered) 2.dp else 1.dp,
+                            color = if (isCentered) CleoColors.Accent else CleoColors.Border,
+                            shape = RoundedCornerShape(26.dp),
+                        ),
                     shape = RoundedCornerShape(26.dp),
                     backgroundPainter = CardDefaults.cardBackgroundPainter(
                         startBackgroundColor = if (isCentered) CleoColors.SurfaceActive else CleoColors.Surface,
                         endBackgroundColor = if (isCentered) CleoColors.SurfaceActive else CleoColors.Surface,
-                    ),
-                    border = BorderStroke(
-                        width = if (isCentered) 2.dp else 1.dp,
-                        color = if (isCentered) CleoColors.Accent else CleoColors.Border,
                     ),
                 ) {
                     Column(
